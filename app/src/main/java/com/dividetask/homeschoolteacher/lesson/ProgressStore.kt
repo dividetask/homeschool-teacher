@@ -9,9 +9,10 @@ import kotlinx.coroutines.flow.update
 /**
  * Every active lesson's [LessonProgress], live and persisted.
  *
- * A lesson's ViewModel reports each finished problem to [record] and has
- * no further say: what counts as tentatively complete, complete or
- * struggling is decided in [LessonProgress], the same way for all of them.
+ * A lesson's ViewModel reports each finished problem to [record], and
+ * [LessonSelector] reports lessons with no questions left to
+ * [completeMastered]. What that makes of a lesson is decided in
+ * [LessonProgress], the same way for all of them.
  *
  * `Storage.init()` must have run before the first use.
  */
@@ -29,9 +30,17 @@ object ProgressStore {
     /** One problem finished. Giving up is a wrong answer. */
     fun record(id: LessonId, correct: Boolean) = save(id, of(id).afterAnswer(correct))
 
+    /** Every question the lessons in [ids] can ask is finished. */
+    fun completeMastered(ids: Collection<LessonId>) = ids.forEach { id ->
+        val before = of(id)
+        val after = before.withNoQuestionsLeft()
+        if (after != before) save(id, after)
+    }
+
     /**
      * The Progress screen's Complete switch. On marks the lesson complete
-     * by hand; off starts it over, so that it can be earned again.
+     * by hand; off clears it, so that it has to be earned again. Its
+     * questions keep their runs, which other lessons share.
      */
     fun setComplete(id: LessonId, value: Boolean) =
         save(id, if (value) of(id).markedComplete() else LessonProgress())

@@ -15,7 +15,7 @@ class LessonProgressTest {
     fun `four correct in a row tentatively completes a lesson`() {
         assertFalse(play("+++").tentativelyComplete)
         assertTrue(play("++++").tentativelyComplete)
-        assertFalse("four is not enough to complete it", play("++++").complete)
+        assertFalse(play("++++").complete)
     }
 
     @Test
@@ -25,15 +25,25 @@ class LessonProgressTest {
     }
 
     @Test
-    fun `eight correct in a row completes a lesson`() {
-        assertFalse(play("+++++++").complete)
-        assertTrue(play("++++++++").complete)
+    fun `no run of answers completes a lesson by itself`() {
+        assertFalse(play("+".repeat(40)).complete)
+    }
+
+    @Test
+    fun `having no questions left completes a tentatively complete lesson`() {
+        assertTrue(play("++++").withNoQuestionsLeft().complete)
+    }
+
+    @Test
+    fun `questions finished elsewhere do not complete a lesson never played`() {
+        assertFalse(LessonProgress().withNoQuestionsLeft().complete)
+        assertFalse(play("+++").withNoQuestionsLeft().complete)
     }
 
     @Test
     fun `a later mistake takes neither flag away`() {
         assertTrue(play("++++--").tentativelyComplete)
-        val done = play("++++++++--")
+        val done = play("--", from = play("++++").withNoQuestionsLeft())
         assertTrue(done.tentativelyComplete)
         assertTrue(done.complete)
     }

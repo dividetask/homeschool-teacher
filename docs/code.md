@@ -69,6 +69,9 @@ homeschoolteacher/
 │   │                        counting out.
 │   ├── PictureProblem.kt    Two groups of animals, numbered as counted.
 │   └── CountingHands.kt     A drawn hand raising 0..4 fingers.
+├── practice/QuestionGrids.kt
+│                            Runs of right answers per question, shared
+│                            by every lesson that asks it.
 ├── intro/                   Worked examples played before a round.
 │   ├── LessonIntro.kt       Which lessons have one; shared operand roll.
 │   ├── IntroPieces.kt       Counted animal, group box, sizing.
@@ -104,10 +107,9 @@ homeschoolteacher/
 ```
 
 `shared/.../practice/PracticeGrid.kt` holds the shared grid policy: which
-cell a lesson asks next and how many correct answers a cell needs to
-count as covered. Easy cells (adding or subtracting zero, multiplying by
-zero or one, dividing by one) need one instead of two and are drawn at
-half weight. A lesson may also pass `balanceBy` to make every value of
+question a lesson asks next, and when one is finished (two right in a
+row). Easy cells (adding or subtracting zero, multiplying by zero or one,
+dividing by one) are drawn at half weight. A lesson may also pass `balanceBy` to make every value of
 one operand come up equally often — division does, on the divisor, since
 every dividend from 1 to 24 divides by one and would otherwise fill a
 quarter of the round. It is pure, so `PracticeGridTest` exercises it
@@ -116,17 +118,15 @@ without Android.
 Pure-Kotlin logic lives in `shared/src/main/java/...`: `lesson/Lesson.kt`
 (LessonId + registry), `lesson/LessonRoulette.kt` (random selection),
 `lesson/LessonProgress.kt` (what makes a lesson tentatively complete,
-complete or a struggle), `practice/PracticeGrid.kt` (which operand cell a
-math lesson asks next,
-and how much coverage each one needs), `chess/ChessEngine.kt`,
+complete or a struggle), `practice/PracticeGrid.kt` (which question a math
+lesson asks next, and when one is finished), `chess/ChessEngine.kt`,
 `tictactoe/GameLogic.kt`, `reading/Animal.kt`.
 
 `PracticeGrid` is shared by every operand-grid lesson — addition,
 subtraction, both multiplication families and division. It also decides
 which cells are **easy** (a zero operand; multiplying by zero or one;
-dividing by one): those need one correct answer instead of two before
-they count as covered, and are drawn at half the weight of an ordinary
-cell so they come up half as often. See `docs/lessons.md` §
+dividing by one): those are drawn at half the weight of an ordinary cell
+so they come up half as often. See `docs/lessons.md` §
 Rules → Easy cells.
 
 `app/src/main/assets/config.yaml` is the runtime config; it ships
@@ -188,15 +188,28 @@ own pass rules. To bring one back:
 ## Progress: `LessonProgress` and `ProgressStore`
 
 `shared/.../lesson/LessonProgress.kt` is the whole rule for how a lesson
-is judged: runs of right and wrong answers in, three flags out
-(`tentativelyComplete`, `complete`, `struggling`). The thresholds are
-constants there. It is the same for every lesson, and no ViewModel has a
-rule of its own.
+is judged: runs of right and wrong answers, and whether any questions are
+left, in; three flags out (`tentativelyComplete`, `complete`,
+`struggling`). It is the same for every lesson, and no ViewModel has a rule
+of its own.
 
 `ProgressStore` holds one per active lesson, as a `StateFlow` for the UI,
 and persists it. A runner calls `ProgressStore.record(id, correct)` once
-per finished problem. That is its only involvement; the coverage grids
-the runners keep decide which problem comes next, nothing more.
+per finished problem.
+
+## Questions: `QuestionGrids`
+
+`app/.../practice/QuestionGrids.kt` holds how many times running each
+question has been answered right: one `QuestionGrid` per kind of question,
+live and persisted, shared by every lesson that asks it whichever runner
+it belongs to. A runner calls `record(a, b, correct)` on its grid, picks the
+next problem from it with `PracticeGrid.choose`, and answers
+`questionsLeft(id)` from it. (The binary lessons keep their own grid in
+their ViewModel, since no other lesson asks those questions.)
+
+`LessonSelector` asks every runner for `questionsLeft` after each answer and
+passes the lessons at zero to `ProgressStore.completeMastered`. It checks
+all of them because an answer in one lesson can finish another.
 
 ## The orchestrator: `LessonSelector`
 
@@ -253,7 +266,6 @@ Every lesson runner VM exposes:
 | Flow                                      | Purpose                          |
 | ----------------------------------------- | -------------------------------- |
 | `state: StateFlow<...State>`              | UI state for the active instance |
-| Coverage grid(s)                          | For the Progress screen          |
 
 Progress is not among them: it lives in `ProgressStore`. The runner is
 the only place that mutates per-lesson state, and it writes its grids and
@@ -321,38 +333,29 @@ All persisted state lives in one `SharedPreferences` file named
                                         `Storage.loadWinStreak/saveWinStreak`,
                                         or `loadLessonProgress` for math.
 - `ttt.{player|cpu|draw}Score`       — aggregate scoreboard.
-- `math.streak.<x>.<y>`              — 20×20 addition cell *grid* (a
-                                        coverage map, NOT a win streak),
-                                        shared by every addition variant
-                                        (Counting, Vertical, Horizontal,
-                                        Number Line) at both difficulties.
+- `math.streak.<a>.<b>`              — 20×20 addition question grid: how
+                                        many times running `a + b` was
+                                        answered right. Shared by every
+                                        addition lesson.
 - `math.{correct|wrong}`             — lifetime counters.
-- `subtraction.streak.<x>.<y>`       — 20×20 subtraction cell grid (shared
-                                        by every subtraction variant).
+- `subtraction.streak.<a>.<b>`       — 20×20 subtraction question grid,
+                                        shared by every subtraction lesson.
                                         Counting Subtraction 1 reaches
-                                        op1 = 16, so the grids are the
-                                        0..19 the docs specify, not 0..15.
-- `diveq.streak.<lvl>.<x>.<y>`       — division coverage for the symbolic
-                                        presentations, one grid per level,
-                                        separate from the counting lesson's.
-- `division.streak.<lvl>.<x>.<y>`    — 2×25×7 division coverage grid,
-                                        level × dividend × divisor. Only the
-                                        cells that divide evenly are ever
-                                        written, so it is sparse by design.
-                                        Each level keeps its own slice.
+                                        op1 = 16.
+- `divgrid.streak.<a>.<b>`           — 41×9 division question grid,
+                                        dividend × divisor, shared by every
+                                        division lesson. Only the cells that
+                                        divide evenly are ever written.
 - `division.{correct|wrong}`         — lifetime counters.
-- `binary.streak.<lvl>.<op>.<a>.<b>` — binary AND/OR/XOR coverage grid.
+- `binary.streak.<lvl>.<op>.<a>.<b>` — binary AND/OR/XOR question grid.
 - `binary.{correct|wrong}`           — lifetime counters.
-- `multiplication.streak.<a>.<b>`    — counting-multiplication (product)
-                                        coverage grid (Level 0).
 - `multiplication.{correct|wrong}`   — lifetime counters.
-- `multoperands.streak.<a>.<b>`      — Level 1 "identify the operands"
-                                        coverage grid (op1, op2 ∈ 1..4).
+- `multoperands.streak.<a>.<b>`      — "which two numbers?" question
+                                        grid (op1, op2 ∈ 1..4).
 - `multoperands.{correct|wrong}`     — lifetime counters.
-- `multgrid.streak.<a>.<b>`          — product-coverage grid for the
-                                        Horizontal / Vertical / Number Line
-                                        multiplication screens (shared by
-                                        all three; lives in MathViewModel).
+- `multgrid.streak.<a>.<b>`          — 20×20 multiplication question grid,
+                                        shared by every lesson that asks for
+                                        the product.
 - `lettersounds.{correct|wrong}`     — lifetime counters.
 - `phonemes.{correct|wrong}`         — lifetime counters.
 - `reading.{correct|wrong}`          — lifetime counters.
@@ -360,7 +363,7 @@ All persisted state lives in one `SharedPreferences` file named
 - `rhymingwords.{correct|wrong}`     — lifetime counters.
 - `chess.{correct|wrong}`            — lifetime counters (shared across
                                         all chess levels).
-- `migration.v2` … `migration.v8`    — one-shot migration sentinels. `v4`
+- `migration.v2` … `migration.v9`    — one-shot migration sentinels. `v4`
                                         auto-passes Letter Sounds 0 for
                                         users who already reached Phonemes;
                                         `v5` folds every old per-feature
@@ -369,7 +372,11 @@ All persisted state lives in one `SharedPreferences` file named
                                         `math.lessonstreak.*`, the reading
                                         streaks, …) into `win_streak.*`;
                                         `v8` turns each math lesson's
-                                        `passed` into tentative + complete.
+                                        `passed` into the progress flags;
+                                        `v9` drops `complete` flags set by
+                                        an earlier rule and merges the old
+                                        per-screen multiplication and
+                                        division grids into shared ones.
 
 When a runner mutates state, it writes to storage inline (no debouncing
 or batching — SharedPreferences `apply()` is cheap). When a runner is
@@ -432,7 +439,7 @@ typed on a number pad for Level 1 multiplication. The Binary screen uses a
 each with two switches on the right (`LabeledSwitch`): **Unlocked**
 (drives `setManualUnlock`; disabled for lessons that are always available)
 and **Complete** (drives `ProgressStore.setComplete`). Anything beyond a
-lesson's progress — a coverage grid, lifetime counts — goes in its
+lesson's progress — a question grid, lifetime counts — goes in its
 `Details` branch.
 
 ## How to add a new lesson

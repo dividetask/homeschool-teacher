@@ -7,6 +7,7 @@ import com.dividetask.homeschoolteacher.lesson.LessonRunner
 import com.dividetask.homeschoolteacher.lesson.ProgressStore
 import com.dividetask.homeschoolteacher.practice.GridOperation
 import com.dividetask.homeschoolteacher.practice.PracticeGrid
+import com.dividetask.homeschoolteacher.practice.QuestionGrids
 import com.dividetask.homeschoolteacher.reading.Animal
 import com.dividetask.homeschoolteacher.reading.Animals
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,9 +79,8 @@ private val SUPPORTED_LESSONS = setOf(
  * from that level's range, and the dividend they multiply to, dropped
  * when it passes the level's ceiling.
  *
- * Note this leaves most of the coverage grid empty — there is no problem
- * for, say, 7 ÷ 2 — so the
- * grid on the Progress screen is deliberately sparse.
+ * Note this leaves most of the question grid empty — there is no problem
+ * for, say, 7 ÷ 2 — so the grid on the Progress screen is deliberately sparse.
  */
 internal fun divisionCells(level: Int): List<Pair<Int, Int>> =
     (1..maxOperand(level)).flatMap { divisor ->
@@ -98,22 +98,15 @@ internal fun divisionCells(level: Int): List<Pair<Int, Int>> =
  * the widest divisor the level can ask — and leaves the learner to work
  * out how many to use.
  *
- * Each level keeps its own coverage grid, the way the binary lessons do:
- * doing it without the pens giving the answer away is the whole point of
- * Level 1, so Level 0's coverage must not count towards it.
+ * A question answered at either level, or in a written division lesson,
+ * counts for all of them. Each still has to be tentatively completed on its
+ * own, so Level 1 is never skipped on the strength of Level 0.
  */
 class CountingDivisionViewModel : ViewModel(), LessonRunner {
 
     override val lessons: Set<LessonId> get() = SUPPORTED_LESSONS
 
-    // grid[level][dividend][divisor]; only the cells a level can ask
-    // (see divisionCells) are ever written.
-    private val grid: Array<Array<IntArray>> = Storage.loadDivisionStreaks()
-
-    private val _gridFlow = MutableStateFlow(snapshotGrid())
-
-    /** Coverage per level, indexed `[level][dividend][divisor]`. */
-    val streaks: StateFlow<List<List<List<Int>>>> = _gridFlow.asStateFlow()
+    private val grid = QuestionGrids.division
 
     private val _activeLesson = MutableStateFlow(LessonId.CountingDivision0)
     val activeLesson: StateFlow<LessonId> = _activeLesson.asStateFlow()
@@ -140,6 +133,8 @@ class CountingDivisionViewModel : ViewModel(), LessonRunner {
         _activeLesson.value = id
         nextProblem()
     }
+
+    override fun questionsLeft(id: LessonId): Int = grid.left(divisionCells(levelOf(id)))
 
     /** Tap a pen to make it the one the next animal moves into. */
     fun selectGroup(index: Int) {
@@ -186,12 +181,7 @@ class CountingDivisionViewModel : ViewModel(), LessonRunner {
         val lesson = _activeLesson.value
         val correct = choice == problem.answer
 
-        val level = levelOf(lesson)
-        val cell = if (correct) grid[level][problem.dividend][problem.divisor] + 1 else 0
-        grid[level][problem.dividend][problem.divisor] = cell
-        Storage.saveDivisionStreak(level, problem.dividend, problem.divisor, cell)
-        _gridFlow.value = snapshotGrid()
-
+        grid.record(problem.dividend, problem.divisor, correct)
         ProgressStore.record(lesson, correct)
 
         _state.update {
@@ -210,11 +200,7 @@ class CountingDivisionViewModel : ViewModel(), LessonRunner {
         if (current.feedback != DivisionFeedback.None) return
         val problem = current.problem
         val lesson = _activeLesson.value
-        val level = levelOf(lesson)
-        grid[level][problem.dividend][problem.divisor] = 0
-        Storage.saveDivisionStreak(level, problem.dividend, problem.divisor, 0)
-        _gridFlow.value = snapshotGrid()
-
+        grid.record(problem.dividend, problem.divisor, correct = false)
         ProgressStore.record(lesson, correct = false)
 
         _state.update {
@@ -250,20 +236,15 @@ class CountingDivisionViewModel : ViewModel(), LessonRunner {
         return List(count) { 0 }
     }
 
-    private fun snapshotGrid(): List<List<List<Int>>> =
-        grid.map { perLevel -> perLevel.map { it.toList() } }
-
     internal fun levelOf(id: LessonId): Int =
         if (id == LessonId.CountingDivision1) 1 else 0
 
     /** Standard math-grid selection, restricted to the askable cells. */
     private fun chooseProblem(previous: DivisionProblem?): DivisionProblem {
-        val level = levelOf(_activeLesson.value)
-        val cells = grid[level]
         val (dividend, divisor) = PracticeGrid.choose(
-            cells = divisionCells(level),
+            cells = divisionCells(levelOf(_activeLesson.value)),
             operation = GridOperation.Divide,
-            value = { dividend, divisor -> cells[dividend][divisor] },
+            value = grid::run,
             previous = previous?.let { it.dividend to it.divisor },
             // Balance on the divisor: the small divisors own far more cells
             // than the big ones (every dividend divides by one), so without

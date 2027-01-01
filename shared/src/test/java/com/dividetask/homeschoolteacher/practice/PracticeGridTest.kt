@@ -36,33 +36,57 @@ class PracticeGridTest {
     }
 
     @Test
-    fun `easy cells need one correct answer, the rest need two`() {
-        assertEquals(1, PracticeGrid.target(GridOperation.Add, 0, 4))
-        assertEquals(2, PracticeGrid.target(GridOperation.Add, 3, 4))
-        assertEquals(1, PracticeGrid.target(GridOperation.Multiply, 1, 4))
-        assertEquals(2, PracticeGrid.target(GridOperation.Multiply, 2, 4))
+    fun `a question is left until it is right twice running, easy ones too`() {
+        val runs = mapOf((0 to 0) to 1, (2 to 3) to 1, (3 to 2) to 2, (4 to 4) to 5)
+        assertEquals(cells.size - 2, PracticeGrid.left(cells) { runs[it] ?: 0 })
+        assertEquals(0, PracticeGrid.left(cells) { 2 })
+    }
+
+    /** How often each cell is drawn, with every run taken from [value]. */
+    private fun drawShare(value: (Int, Int) -> Int, wanted: (Pair<Int, Int>) -> Boolean): Double {
+        val random = Random(seed = 7)
+        val draws = 10_000
+        return (1..draws).count {
+            wanted(PracticeGrid.choose(cells, GridOperation.Add, value, null, random))
+        }.toDouble() / draws
     }
 
     @Test
-    fun `untouched ordinary cells are drilled before untouched easy ones`() {
-        // Nothing answered yet, so ordinary cells are two behind their
-        // target and easy cells only one: easy cells should only surface
-        // through the one-in-ten wildcard roll.
-        val random = Random(seed = 7)
-        val iterations = 20_000
-        var easy = 0
-        repeat(iterations) {
-            val (a, b) = PracticeGrid.choose(
-                cells = cells,
-                operation = GridOperation.Multiply,
-                value = { _, _ -> 0 },
-                previous = null,
-                random = random,
+    fun `an unfinished question is asked before finished ones`() {
+        // 2 + 3 is one of 25 questions, and the only one not finished: it
+        // takes every draw but the one-in-ten wildcard.
+        val share = drawShare({ a, b -> if (a == 2 && b == 3) 1 else 2 }) { it == 2 to 3 }
+        assertTrue("2 + 3 took $share of the draws", share > 0.89)
+    }
+
+    @Test
+    fun `an easy question left unfinished is asked first as well`() {
+        val share = drawShare({ a, b -> if (a == 0 && b == 3) 1 else 2 }) { it == 0 to 3 }
+        assertTrue("0 + 3 took $share of the draws", share > 0.89)
+    }
+
+    @Test
+    fun `a question just missed is asked before one half-way there`() {
+        val share = drawShare({ a, b -> if (a == 2 && b == 3) 0 else 1 }) { it == 2 to 3 }
+        assertTrue("2 + 3 took $share of the draws", share > 0.89)
+    }
+
+    @Test
+    fun `answering by the picker's choice finishes every question`() {
+        val random = Random(seed = 5)
+        val runs = mutableMapOf<Pair<Int, Int>, Int>()
+        var previous: Pair<Int, Int>? = null
+        var asked = 0
+        while (PracticeGrid.left(cells) { runs[it] ?: 0 } > 0) {
+            val cell = PracticeGrid.choose(
+                cells, GridOperation.Multiply, { a, b -> runs[a to b] ?: 0 }, previous, random,
             )
-            if (PracticeGrid.isEasy(GridOperation.Multiply, a, b)) easy++
+            runs[cell] = (runs[cell] ?: 0) + 1
+            previous = cell
+            asked++
         }
-        val easyShare = easy.toDouble() / iterations
-        assertTrue("easy cells took $easyShare of the draws", easyShare < 0.10)
+        // 25 questions twice each, plus the odd wildcard.
+        assertTrue("took $asked answers", asked in 50..70)
     }
 
     @Test

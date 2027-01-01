@@ -91,6 +91,11 @@ class BinaryOperationsViewModel : ViewModel(), LessonRunner {
         nextProblem()
     }
 
+    override fun questionsLeft(id: LessonId): Int {
+        val level = levelOf(id)
+        return PracticeGrid.left(cellsFor(level)) { (op, a, b) -> streaks[level][op][a][b] }
+    }
+
     /** Tap a binary digit (0 or 1). Appends to input; auto-checks at full length. */
     fun onDigit(digit: Int) {
         val current = _state.value
@@ -197,7 +202,7 @@ class BinaryOperationsViewModel : ViewModel(), LessonRunner {
 
         // Same selection every other grid-backed lesson uses. Binary has no
         // easy cells — every truth-table row is worth the same drilling — so
-        // the default target and weight apply.
+        // the default weight applies.
         val (opIdx, op1, op2) = PracticeGrid.choose(
             cells = cellsFor(level),
             value = { (op, a, b) -> streaks[level][op][a][b] },

@@ -183,7 +183,7 @@ object Lessons {
         // Number Line Multiplication 0 is offered only after Counting 0.
         LessonDefinition(LessonId.NumberLineMultiplication0, "Number Line Multiplication — Level 0", Category.Math, listOf(LessonId.CountingMultiplication0)),
         // The rest of the Level 0 presentations are offered only after
-        // Number Line 0. They share one product-coverage grid but each keeps
+        // Number Line 0. They share one question grid but each keeps
         // its own progress.
         LessonDefinition(LessonId.HorizontalMultiplication0, "Horizontal Multiplication — Level 0", Category.Math, listOf(LessonId.NumberLineMultiplication0)),
         LessonDefinition(LessonId.VerticalMultiplication0, "Vertical Multiplication — Level 0", Category.Math, listOf(LessonId.NumberLineMultiplication0)),
@@ -206,7 +206,7 @@ object Lessons {
         // multiplication ones do: the number line first, off the counting
         // lesson, then the other two off it, then the whole Level 1 tier
         // behind all three Level 0 presentations. They share one
-        // product-style coverage grid per level but keep their own progress.
+        // question grid but keep their own progress.
         LessonDefinition(LessonId.NumberLineDivision0, "Number Line Division — Level 0", Category.Math, listOf(LessonId.CountingDivision0)),
         LessonDefinition(LessonId.HorizontalDivision0, "Horizontal Division — Level 0", Category.Math, listOf(LessonId.NumberLineDivision0)),
         LessonDefinition(LessonId.VerticalDivision0, "Vertical Division — Level 0", Category.Math, listOf(LessonId.NumberLineDivision0)),

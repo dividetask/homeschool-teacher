@@ -6,8 +6,10 @@ same sums written down and across, and works up through number lines,
 subtraction, binary logic, multiplication and division.
 
 Four correct answers in a row tentatively complete a lesson, which unlocks
-the next and makes this one come up less often; eight in a row complete
-it. Two wrong in a row send the learner back to firm up earlier lessons. A
+the next and makes this one come up less often. It is complete once every
+question it can ask has been answered right twice running, here or in
+another lesson that asks it; questions not there yet are asked first. Two
+wrong in a row send the learner back to firm up earlier lessons. A
 "Random / Mixed" mode rotates between unlocked lessons on that basis. All
 progress persists on the device.
 

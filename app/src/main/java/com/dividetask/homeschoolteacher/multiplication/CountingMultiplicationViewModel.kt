@@ -7,6 +7,7 @@ import com.dividetask.homeschoolteacher.lesson.LessonRunner
 import com.dividetask.homeschoolteacher.lesson.ProgressStore
 import com.dividetask.homeschoolteacher.practice.GridOperation
 import com.dividetask.homeschoolteacher.practice.PracticeGrid
+import com.dividetask.homeschoolteacher.practice.QuestionGrids
 import com.dividetask.homeschoolteacher.reading.Animal
 import com.dividetask.homeschoolteacher.reading.Animals
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,7 +38,6 @@ private const val MAX_OPERAND = 4
 
 /** Largest product the lesson can ask — the answer grid runs 0..this. */
 internal const val MAX_PRODUCT = MAX_OPERAND * MAX_OPERAND
-private const val GRID_SIZE = 10  // pad room for future levels
 
 /** Every problem this lesson can ask. */
 private val ALL_CELLS: List<Pair<Int, Int>> =
@@ -47,18 +47,12 @@ class CountingMultiplicationViewModel : ViewModel(), LessonRunner {
 
     override val lessons: Set<LessonId> = setOf(LessonId.CountingMultiplication0)
 
-    private val grid: Array<IntArray> = Array(GRID_SIZE) { IntArray(GRID_SIZE) }
-
-    private val _streaks = MutableStateFlow(snapshotGrid())
-    val streaks: StateFlow<List<List<Int>>> = _streaks.asStateFlow()
+    private val grid = QuestionGrids.multiplication
 
     private val _state: MutableStateFlow<MultiplicationState>
     val state: StateFlow<MultiplicationState>
 
     init {
-        for (a in 0 until GRID_SIZE) for (b in 0 until GRID_SIZE) {
-            grid[a][b] = Storage.loadMultiplicationStreak(a, b)
-        }
         val (correct, wrong) = Storage.loadMultiplicationCounts()
         _state = MutableStateFlow(
             MultiplicationState(
@@ -74,15 +68,14 @@ class CountingMultiplicationViewModel : ViewModel(), LessonRunner {
         nextProblem()
     }
 
+    override fun questionsLeft(id: LessonId): Int = grid.left(ALL_CELLS)
+
     fun onAnswer(choice: Int) {
         val current = _state.value
         if (current.feedback != MultiplicationFeedback.None) return
         val problem = current.problem
         val correct = choice == problem.answer
-        val newCell = if (correct) grid[problem.op1][problem.op2] + 1 else 0
-        grid[problem.op1][problem.op2] = newCell
-        Storage.saveMultiplicationStreak(problem.op1, problem.op2, newCell)
-        _streaks.value = snapshotGrid()
+        grid.record(problem.op1, problem.op2, correct)
         ProgressStore.record(LessonId.CountingMultiplication0, correct)
         _state.update {
             it.copy(
@@ -99,9 +92,7 @@ class CountingMultiplicationViewModel : ViewModel(), LessonRunner {
         val current = _state.value
         if (current.feedback != MultiplicationFeedback.None) return
         val problem = current.problem
-        grid[problem.op1][problem.op2] = 0
-        Storage.saveMultiplicationStreak(problem.op1, problem.op2, 0)
-        _streaks.value = snapshotGrid()
+        grid.record(problem.op1, problem.op2, correct = false)
         ProgressStore.record(LessonId.CountingMultiplication0, correct = false)
         _state.update {
             it.copy(
@@ -123,13 +114,11 @@ class CountingMultiplicationViewModel : ViewModel(), LessonRunner {
         }
     }
 
-    private fun snapshotGrid(): List<List<Int>> = grid.map { it.toList() }
-
     private fun chooseProblem(previous: MultiplicationProblem?): MultiplicationProblem {
         val (op1, op2) = PracticeGrid.choose(
             cells = ALL_CELLS,
             operation = GridOperation.Multiply,
-            value = { a, b -> grid[a][b] },
+            value = grid::run,
             previous = previous?.let { it.op1 to it.op2 },
         )
         val animal = Animals.all[Random.nextInt(Animals.all.size)]

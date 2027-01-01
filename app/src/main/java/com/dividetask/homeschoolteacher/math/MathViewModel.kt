@@ -8,6 +8,8 @@ import com.dividetask.homeschoolteacher.lesson.LessonRunner
 import com.dividetask.homeschoolteacher.lesson.ProgressStore
 import com.dividetask.homeschoolteacher.practice.GridOperation
 import com.dividetask.homeschoolteacher.practice.PracticeGrid
+import com.dividetask.homeschoolteacher.practice.QuestionGrid
+import com.dividetask.homeschoolteacher.practice.QuestionGrids
 import com.dividetask.homeschoolteacher.reading.Animal
 import com.dividetask.homeschoolteacher.reading.Animals
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,7 +64,7 @@ data class MathState(
  * could take more, but a tier whose three screens ask different problems
  * is harder to reason about than one shared ceiling.
  */
-private const val MAX_PRODUCT_L1 = 40
+internal const val MAX_PRODUCT_L1 = 40
 
 private val SUPPORTED_LESSONS = setOf(
     // Addition L0
@@ -196,7 +198,7 @@ internal fun lessonRange(id: LessonId): IntRange = when (id) {
  *   pair whose product passes [MAX_PRODUCT_L1].
  *
  * The problem picker asks here, so these are exactly the cells a lesson
- * can show.
+ * can show, and the ones it takes to complete it.
  */
 private fun lessonCells(id: LessonId): List<Pair<Int, Int>> {
     val range = lessonRange(id)
@@ -222,39 +224,6 @@ class MathViewModel : ViewModel(), LessonRunner {
 
     override val lessons: Set<LessonId> get() = SUPPORTED_LESSONS
 
-    // Addition cell grid (existing math.streak). Cell value tracks the
-    // count of correct answers for (left, right). Shared across every
-    // addition lesson.
-    private val additionStreaks: Array<IntArray> = Storage.loadMathStreaks()
-
-    // Subtraction cell grid. Same shape, separate storage; cells track
-    // op1 - op2 correctness.
-    private val subtractionStreaks: Array<IntArray> = Storage.loadSubtractionStreaks()
-
-    // Multiplication (product) cell grid, shared by the Horizontal /
-    // Vertical / Number Line multiplication presentations.
-    private val multiplicationStreaks: Array<IntArray> = Storage.loadMultiplicationGridStreaks()
-
-    private val _additionGridFlow = MutableStateFlow(snapshot(additionStreaks))
-    val streaks: StateFlow<List<List<Int>>> = _additionGridFlow.asStateFlow()
-
-    private val _subtractionGridFlow = MutableStateFlow(snapshot(subtractionStreaks))
-    val subtractionGrid: StateFlow<List<List<Int>>> = _subtractionGridFlow.asStateFlow()
-
-    private val _multiplicationGridFlow = MutableStateFlow(snapshot(multiplicationStreaks))
-    val multiplicationGrid: StateFlow<List<List<Int>>> = _multiplicationGridFlow.asStateFlow()
-
-    // Division equations: one grid per level, sparse like the counting
-    // lesson's — only the pairs that divide exactly are ever asked.
-    private val divisionStreaks: Array<Array<IntArray>> =
-        Storage.loadDivisionEquationStreaks()
-
-    private val _divisionGridFlow =
-        MutableStateFlow(divisionStreaks.map { perLevel -> snapshot(perLevel) })
-
-    /** Division-equation coverage, indexed `[level][dividend][divisor]`. */
-    val divisionGrid: StateFlow<List<List<List<Int>>>> = _divisionGridFlow.asStateFlow()
-
     private val _activeLesson = MutableStateFlow(LessonId.MathPictures)
     val activeLesson: StateFlow<LessonId> = _activeLesson.asStateFlow()
 
@@ -279,21 +248,15 @@ class MathViewModel : ViewModel(), LessonRunner {
         nextProblem()
     }
 
+    override fun questionsLeft(id: LessonId): Int = gridFor(id).left(lessonCells(id))
+
     fun onAnswer(choice: Int) {
         val current = _state.value
         if (current.feedback != MathFeedback.None) return
         val problem = current.problem
         val lesson = _activeLesson.value
         val correct = choice == problem.answer
-        val grid = gridFor(lesson)
-        if (correct) {
-            grid[problem.left][problem.right]++
-        } else {
-            grid[problem.left][problem.right] = 0
-        }
-        saveCellStreak(lesson, problem.left, problem.right,
-            grid[problem.left][problem.right])
-        refreshGridSnapshot(lesson)
+        gridFor(lesson).record(problem.left, problem.right, correct)
 
         // Judged on where the lesson stood when the question was asked, so
         // the answer that tentatively completes it is still counted out.
@@ -318,11 +281,7 @@ class MathViewModel : ViewModel(), LessonRunner {
         if (current.feedback != MathFeedback.None) return
         val problem = current.problem
         val lesson = _activeLesson.value
-        val grid = gridFor(lesson)
-        grid[problem.left][problem.right] = 0
-        saveCellStreak(lesson, problem.left, problem.right, 0)
-        refreshGridSnapshot(lesson)
-
+        gridFor(lesson).record(problem.left, problem.right, correct = false)
         ProgressStore.record(lesson, correct = false)
 
         _state.update {
@@ -347,40 +306,13 @@ class MathViewModel : ViewModel(), LessonRunner {
         }
     }
 
-    /**
-     * The coverage grid a lesson writes to. Keyed by lesson rather than
-     * by operator because division keeps a grid per level, the way the
-     * counting division lesson does — doing it from the numbers at Level
-     * 1 is not the same skill as at Level 0.
-     */
-    private fun gridFor(id: LessonId): Array<IntArray> = when (lessonOperator(id)) {
-        MathOperator.Plus -> additionStreaks
-        MathOperator.Minus -> subtractionStreaks
-        MathOperator.Times -> multiplicationStreaks
-        MathOperator.DividedBy -> divisionStreaks[divisionLevel(id)]
+    /** Where the runs for a lesson's questions are kept. */
+    private fun gridFor(id: LessonId): QuestionGrid = when (lessonOperator(id)) {
+        MathOperator.Plus -> QuestionGrids.addition
+        MathOperator.Minus -> QuestionGrids.subtraction
+        MathOperator.Times -> QuestionGrids.multiplication
+        MathOperator.DividedBy -> QuestionGrids.division
     }
-
-    private fun saveCellStreak(id: LessonId, a: Int, b: Int, value: Int) {
-        when (lessonOperator(id)) {
-            MathOperator.Plus -> Storage.saveMathStreak(a, b, value)
-            MathOperator.Minus -> Storage.saveSubtractionStreak(a, b, value)
-            MathOperator.Times -> Storage.saveMultiplicationGridStreak(a, b, value)
-            MathOperator.DividedBy ->
-                Storage.saveDivisionEquationStreak(divisionLevel(id), a, b, value)
-        }
-    }
-
-    private fun refreshGridSnapshot(id: LessonId) {
-        when (lessonOperator(id)) {
-            MathOperator.Plus -> _additionGridFlow.value = snapshot(additionStreaks)
-            MathOperator.Minus -> _subtractionGridFlow.value = snapshot(subtractionStreaks)
-            MathOperator.Times -> _multiplicationGridFlow.value = snapshot(multiplicationStreaks)
-            MathOperator.DividedBy -> _divisionGridFlow.value =
-                divisionStreaks.map { perLevel -> snapshot(perLevel) }
-        }
-    }
-
-    private fun snapshot(grid: Array<IntArray>): List<List<Int>> = grid.map { it.toList() }
 
     private fun chooseProblem(previous: MathProblem?, lesson: LessonId): MathProblem {
         val operator = lessonOperator(lesson)
@@ -390,7 +322,7 @@ class MathViewModel : ViewModel(), LessonRunner {
         val (left, right) = PracticeGrid.choose(
             cells = allCells,
             operation = gridOperation(operator),
-            value = { a, b -> grid[a][b] },
+            value = grid::run,
             previous = previous?.let { it.left to it.right },
             // Division balances on the divisor for the same reason the
             // counting lesson does: the small divisors own far more cells

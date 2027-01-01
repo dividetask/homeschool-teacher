@@ -35,19 +35,20 @@ import com.dividetask.homeschoolteacher.division.MAX_DIVISOR
 import com.dividetask.homeschoolteacher.division.divisionCells
 import com.dividetask.homeschoolteacher.multiplication.CountingMultiplicationViewModel
 import com.dividetask.homeschoolteacher.multiplication.MultiplicationConstructionViewModel
-import com.dividetask.homeschoolteacher.practice.GridOperation
 import com.dividetask.homeschoolteacher.practice.PracticeGrid
+import com.dividetask.homeschoolteacher.practice.QuestionGrids
 import com.dividetask.homeschoolteacher.lesson.LessonDefinition
 import com.dividetask.homeschoolteacher.lesson.LessonId
 import com.dividetask.homeschoolteacher.lesson.LessonProgress
 import com.dividetask.homeschoolteacher.lesson.Lessons
 import com.dividetask.homeschoolteacher.lesson.of
+import com.dividetask.homeschoolteacher.math.MAX_PRODUCT_L1
 import com.dividetask.homeschoolteacher.math.MathViewModel
 
 /**
  * Every lesson in order: where the learner stands with it, two switches
- * for a grown-up, and the coverage grid where a family of lessons keeps
- * one.
+ * for a grown-up, and each grid of questions at the first lesson that uses
+ * it.
  */
 @Composable
 fun ProgressScreen(
@@ -63,22 +64,22 @@ fun ProgressScreen(
     modifier: Modifier = Modifier,
 ) {
     val mathState by math.state.collectAsStateWithLifecycle()
-    val additionGrid by math.streaks.collectAsStateWithLifecycle()
-    val subtractionGrid by math.subtractionGrid.collectAsStateWithLifecycle()
-    val multiplicationGrid by math.multiplicationGrid.collectAsStateWithLifecycle()
-    val divisionGrid by math.divisionGrid.collectAsStateWithLifecycle()
+    val additionGrid by QuestionGrids.addition.runs.collectAsStateWithLifecycle()
+    val subtractionGrid by QuestionGrids.subtraction.runs.collectAsStateWithLifecycle()
+    val multiplicationGrid by QuestionGrids.multiplication.runs.collectAsStateWithLifecycle()
+    val divisionGrid by QuestionGrids.division.runs.collectAsStateWithLifecycle()
+    val operandsGrid by QuestionGrids.multiplicationOperands.runs.collectAsStateWithLifecycle()
 
     val binaryState by binary.state.collectAsStateWithLifecycle()
     val binaryGrid by binary.streaksSnapshot.collectAsStateWithLifecycle()
 
     val countingState by multiplication.state.collectAsStateWithLifecycle()
-    val countingGrid by multiplication.streaks.collectAsStateWithLifecycle()
 
     val operandsState by multiplicationConstruction.state.collectAsStateWithLifecycle()
-    val operandsGrid by multiplicationConstruction.streaks.collectAsStateWithLifecycle()
 
     val pensState by division.state.collectAsStateWithLifecycle()
-    val pensGrid by division.streaks.collectAsStateWithLifecycle()
+
+    val runners = listOf(math, binary, multiplication, multiplicationConstruction, division)
 
     /** What a lesson shows beyond its progress, if anything. */
     @Composable
@@ -90,17 +91,16 @@ fun ProgressScreen(
                     "The counts above cover every addition, subtraction, and " +
                         "written multiplication and division lesson. The grid " +
                         "is addition (rows = left, columns = right), shared by " +
-                        "every addition lesson. It decides which problems come " +
-                        "up, not whether a lesson is complete." + EASY_CELL_NOTE,
+                        "every addition lesson." + GRID_NOTE,
                 )
-                MathStreakGrid(additionGrid, GridOperation.Add, rows = 8, cols = 8)
+                MathStreakGrid(additionGrid, rows = 8, cols = 8)
             }
             LessonId.CountingSubtraction0 -> {
                 Note(
                     "Subtraction grid (rows = first number, columns = number " +
-                        "taken away), shared by every subtraction lesson." + EASY_CELL_NOTE,
+                        "taken away), shared by every subtraction lesson." + GRID_NOTE,
                 )
-                MathStreakGrid(subtractionGrid, GridOperation.Subtract, rows = 16, cols = 8)
+                MathStreakGrid(subtractionGrid, rows = 16, cols = 8)
             }
             LessonId.BinaryOps0 -> {
                 LifetimeCounts(binaryState.correctCount, binaryState.wrongCount)
@@ -110,34 +110,23 @@ fun ProgressScreen(
                 BinaryStreakTable(level = 1, maxOperand = 7, streaks = binaryGrid)
             LessonId.CountingMultiplication0 -> {
                 LifetimeCounts(countingState.correctCount, countingState.wrongCount)
-                MultiplicationStreakGrid(countingGrid)
+                Note(
+                    "Shared by every lesson that asks for the product." + GRID_NOTE,
+                )
+                MultiplicationStreakGrid(multiplicationGrid, 0..8)
             }
             LessonId.MultiplicationConstruction0 -> {
                 LifetimeCounts(operandsState.correctCount, operandsState.wrongCount)
-                MultiplicationStreakGrid(operandsGrid, minOperand = 1)
-            }
-            LessonId.NumberLineMultiplication0 -> {
-                Note("Shared by the three written multiplication lessons." + EASY_CELL_NOTE)
-                MultiplicationStreakGrid(multiplicationGrid)
+                MultiplicationStreakGrid(operandsGrid, 1..4)
             }
             LessonId.CountingDivision0 -> {
                 LifetimeCounts(pensState.correctCount, pensState.wrongCount)
                 Note(
-                    "Rows = dividend, columns = divisor. Only problems that " +
-                        "divide evenly are ever asked, so the blanks are " +
-                        "expected." + EASY_CELL_NOTE,
+                    "Rows = dividend, columns = divisor, shared by every " +
+                        "division lesson. Only problems that divide evenly " +
+                        "are ever asked, so the blanks are expected." + GRID_NOTE,
                 )
-                DivisionStreakGrid(pensGrid.getOrNull(0).orEmpty(), level = 0)
-            }
-            LessonId.CountingDivision1 ->
-                DivisionStreakGrid(pensGrid.getOrNull(1).orEmpty(), level = 1)
-            LessonId.NumberLineDivision0 -> {
-                Note("Shared by the three written division lessons at this level.")
-                DivisionStreakGrid(divisionGrid.getOrNull(0).orEmpty(), level = 0)
-            }
-            LessonId.NumberLineDivision1 -> {
-                Note("Shared by the three written division lessons at this level.")
-                DivisionStreakGrid(divisionGrid.getOrNull(1).orEmpty(), level = 1)
+                DivisionStreakGrid(divisionGrid)
             }
             else -> Unit
         }
@@ -153,8 +142,10 @@ fun ProgressScreen(
         Note(
             "${LessonProgress.TENTATIVE_AT} correct in a row tentatively " +
                 "completes a lesson: the next one unlocks and this one comes " +
-                "up less. ${LessonProgress.COMPLETE_AT} in a row completes it, " +
-                "and it only rarely comes back. ${LessonProgress.STRUGGLING_AT} " +
+                "up less. It is complete, and only rarely comes back, once every " +
+                "question it asks has been answered right " +
+                "${PracticeGrid.CELL_TARGET} times in a row; lessons asking " +
+                "the same question share the count. ${LessonProgress.STRUGGLING_AT} " +
                 "wrong in a row marks it as a struggle, and earlier lessons " +
                 "that are not complete take priority until one is answered " +
                 "right.",
@@ -162,12 +153,13 @@ fun ProgressScreen(
         Note(
             "Unlocked makes a lesson available right away, whatever comes " +
                 "before it. Complete marks it done by hand, for a lesson the " +
-                "learner already knows; turning it off starts the lesson over.",
+                "learner already knows; turning it off means it has to be earned.",
         )
         Lessons.all.forEach { def ->
             LessonSection(
                 def = def,
                 progress = progress.of(def.id),
+                questionsLeft = runners.first { def.id in it.lessons }.questionsLeft(def.id),
                 manuallyUnlocked = manualUnlockMap[def.id] == true,
                 unlocked = Lessons.isUnlocked(def.id, progress, manualUnlockMap),
                 onManualUnlockChange = { onToggleManualUnlock(def.id, it) },
@@ -196,6 +188,7 @@ private fun Note(text: String) {
 private fun LessonSection(
     def: LessonDefinition,
     progress: LessonProgress,
+    questionsLeft: Int,
     manuallyUnlocked: Boolean,
     unlocked: Boolean,
     onManualUnlockChange: (Boolean) -> Unit,
@@ -245,6 +238,7 @@ private fun LessonSection(
         } else {
             InfoRow("Correct in a row", progress.correctStreak.toString())
         }
+        InfoRow("Questions left", questionsLeft.toString())
         content()
     }
 }
@@ -295,24 +289,19 @@ private fun InfoRow(label: String, value: String) {
     }
 }
 
-/**
- * Appended to every coverage-grid caption: the easy cells (a zero
- * operand, multiplying or dividing by one) are damped both in how much
- * they have to be answered and in how often they come up.
- */
-private const val EASY_CELL_NOTE =
-    " Easy cells — the ones a learner gets right on sight — go green " +
-        "after one correct answer instead of two, and come up half as often."
+/** Appended to every question-grid caption. */
+private const val GRID_NOTE =
+    " Each number is how many times running that question was answered " +
+        "right: green at two, and until then it is asked before the others."
 
 /**
- * Coverage for one arithmetic grid. [rows] and [cols] bound it to the
+ * The questions of one arithmetic grid. [rows] and [cols] bound it to the
  * cells the lessons can actually reach — the stored array is wider than
  * any lesson needs, and drawing all of it would be a wall of zeros.
  */
 @Composable
 private fun MathStreakGrid(
     streaks: List<List<Int>>,
-    operation: GridOperation,
     rows: Int,
     cols: Int,
 ) {
@@ -340,7 +329,6 @@ private fun MathStreakGrid(
                     StreakCell(
                         streaks.getOrNull(r)?.getOrNull(c) ?: 0,
                         modifier = Modifier.weight(1f),
-                        target = PracticeGrid.target(operation, r, c),
                     )
                 }
             }
@@ -368,18 +356,13 @@ private fun HeaderCell(text: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * One coverage cell. Green once it has reached [target] — which is 1 for
- * the easy cells (a zero operand, multiplying by one, dividing by one)
- * and 2 for the rest — amber part-way there, red at zero.
+ * One question. Green once it is finished, amber part-way there, red at
+ * zero.
  */
 @Composable
-private fun StreakCell(
-    value: Int,
-    modifier: Modifier = Modifier,
-    target: Int = PracticeGrid.CELL_TARGET,
-) {
+private fun StreakCell(value: Int, modifier: Modifier = Modifier) {
     val bg = when {
-        value >= target -> Color(0xFF22C55E).copy(alpha = 0.35f)
+        value >= PracticeGrid.CELL_TARGET -> Color(0xFF22C55E).copy(alpha = 0.35f)
         value == 0 -> Color(0xFFEF4444).copy(alpha = 0.35f)
         else -> Color(0xFFF59E0B).copy(alpha = 0.35f)
     }
@@ -401,14 +384,14 @@ private fun StreakCell(
 }
 
 /**
- * Coverage for dividend ÷ divisor at one level. Rows are the dividends
- * that level can ask, columns are divisors, and any pair the level never
- * asks is drawn as a blank.
+ * Dividend ÷ divisor. Rows are the dividends that can be asked, columns are
+ * divisors, and any pair that never is asked is drawn as a blank. Level 1's
+ * questions include all of Level 0's.
  */
 @Composable
-private fun DivisionStreakGrid(streaks: List<List<Int>>, level: Int) {
+private fun DivisionStreakGrid(streaks: List<List<Int>>) {
     if (streaks.isEmpty()) return
-    val askable = divisionCells(level).toSet()
+    val askable = divisionCells(level = 1).toSet()
     val dividends = askable.map { it.first }.distinct().sorted()
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -434,9 +417,6 @@ private fun DivisionStreakGrid(streaks: List<List<Int>>, level: Int) {
                         StreakCell(
                             streaks.getOrNull(dividend)?.getOrNull(divisor) ?: 0,
                             modifier = Modifier.weight(1f),
-                            target = PracticeGrid.target(
-                                GridOperation.Divide, dividend, divisor,
-                            ),
                         )
                     } else {
                         Box(modifier = Modifier.weight(1f).heightIn(min = 22.dp))
@@ -447,10 +427,10 @@ private fun DivisionStreakGrid(streaks: List<List<Int>>, level: Int) {
     }
 }
 
+/** Products over [MAX_PRODUCT_L1] are never asked, and drawn as blanks. */
 @Composable
-private fun MultiplicationStreakGrid(streaks: List<List<Int>>, minOperand: Int = 0) {
+private fun MultiplicationStreakGrid(streaks: List<List<Int>>, operands: IntRange) {
     if (streaks.isEmpty()) return
-    val maxOperand = 4
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -460,22 +440,25 @@ private fun MultiplicationStreakGrid(streaks: List<List<Int>>, minOperand: Int =
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Box(modifier = Modifier.heightIn(min = 22.dp).padding(end = 2.dp))
-            (minOperand..maxOperand).forEach { c ->
+            operands.forEach { c ->
                 HeaderCell(c.toString(), modifier = Modifier.weight(1f))
             }
         }
-        (minOperand..maxOperand).forEach { r ->
+        operands.forEach { r ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 HeaderCell(r.toString())
-                (minOperand..maxOperand).forEach { c ->
-                    StreakCell(
-                        streaks.getOrNull(r)?.getOrNull(c) ?: 0,
-                        modifier = Modifier.weight(1f),
-                        target = PracticeGrid.target(GridOperation.Multiply, r, c),
-                    )
+                operands.forEach { c ->
+                    if (r * c <= MAX_PRODUCT_L1) {
+                        StreakCell(
+                            streaks.getOrNull(r)?.getOrNull(c) ?: 0,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        Box(modifier = Modifier.weight(1f).heightIn(min = 18.dp))
+                    }
                 }
             }
         }

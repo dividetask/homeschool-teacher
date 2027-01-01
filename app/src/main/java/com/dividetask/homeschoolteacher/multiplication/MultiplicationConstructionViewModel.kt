@@ -7,6 +7,7 @@ import com.dividetask.homeschoolteacher.lesson.LessonRunner
 import com.dividetask.homeschoolteacher.lesson.ProgressStore
 import com.dividetask.homeschoolteacher.practice.GridOperation
 import com.dividetask.homeschoolteacher.practice.PracticeGrid
+import com.dividetask.homeschoolteacher.practice.QuestionGrids
 import com.dividetask.homeschoolteacher.reading.Animal
 import com.dividetask.homeschoolteacher.reading.Animals
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,7 +38,6 @@ data class ConstructionState(
 // Operands never include 0 in this lesson.
 private const val MIN_OPERAND = 1
 private const val MAX_OPERAND = 4
-private const val GRID_SIZE = 10  // pad room for future levels
 
 /** Every problem this lesson can ask. */
 private val ALL_CELLS: List<Pair<Int, Int>> =
@@ -48,25 +48,19 @@ private val ALL_CELLS: List<Pair<Int, Int>> =
  * as Level 0, but instead of asking for the product it asks **which two
  * numbers are being multiplied** — the learner taps the two operands. The
  * answer is order-independent (multiplication is commutative). Operands are
- * 1..4 (no zero). Coverage is tracked in its own grid (separate from the
- * Level 0 product grid).
+ * 1..4 (no zero). It keeps its own question grid: naming the numbers is not
+ * the same question as working out their product.
  */
 class MultiplicationConstructionViewModel : ViewModel(), LessonRunner {
 
     override val lessons: Set<LessonId> = setOf(LessonId.MultiplicationConstruction0)
 
-    private val grid: Array<IntArray> = Array(GRID_SIZE) { IntArray(GRID_SIZE) }
-
-    private val _streaks = MutableStateFlow(snapshotGrid())
-    val streaks: StateFlow<List<List<Int>>> = _streaks.asStateFlow()
+    private val grid = QuestionGrids.multiplicationOperands
 
     private val _state: MutableStateFlow<ConstructionState>
     val state: StateFlow<ConstructionState>
 
     init {
-        for (a in 0 until GRID_SIZE) for (b in 0 until GRID_SIZE) {
-            grid[a][b] = Storage.loadMultiplicationOperandsStreak(a, b)
-        }
         val (correct, wrong) = Storage.loadMultiplicationOperandsCounts()
         _state = MutableStateFlow(
             ConstructionState(
@@ -82,6 +76,8 @@ class MultiplicationConstructionViewModel : ViewModel(), LessonRunner {
         nextProblem()
     }
 
+    override fun questionsLeft(id: LessonId): Int = grid.left(ALL_CELLS)
+
     /**
      * Tap a number. The first tap fills the first operand slot; the second
      * tap fills the second slot and submits the answer.
@@ -96,10 +92,7 @@ class MultiplicationConstructionViewModel : ViewModel(), LessonRunner {
         }
         val problem = current.problem
         val correct = setOf(first, n) == setOf(problem.op1, problem.op2)
-        val newCell = if (correct) grid[problem.op1][problem.op2] + 1 else 0
-        grid[problem.op1][problem.op2] = newCell
-        Storage.saveMultiplicationOperandsStreak(problem.op1, problem.op2, newCell)
-        _streaks.value = snapshotGrid()
+        grid.record(problem.op1, problem.op2, correct)
         ProgressStore.record(LessonId.MultiplicationConstruction0, correct)
         _state.update {
             it.copy(
@@ -126,9 +119,7 @@ class MultiplicationConstructionViewModel : ViewModel(), LessonRunner {
         val current = _state.value
         if (current.feedback != ConstructionFeedback.None) return
         val problem = current.problem
-        grid[problem.op1][problem.op2] = 0
-        Storage.saveMultiplicationOperandsStreak(problem.op1, problem.op2, 0)
-        _streaks.value = snapshotGrid()
+        grid.record(problem.op1, problem.op2, correct = false)
         ProgressStore.record(LessonId.MultiplicationConstruction0, correct = false)
         _state.update {
             it.copy(
@@ -153,13 +144,11 @@ class MultiplicationConstructionViewModel : ViewModel(), LessonRunner {
         }
     }
 
-    private fun snapshotGrid(): List<List<Int>> = grid.map { it.toList() }
-
     private fun chooseProblem(previous: ConstructionProblem?): ConstructionProblem {
         val (op1, op2) = PracticeGrid.choose(
             cells = ALL_CELLS,
             operation = GridOperation.Multiply,
-            value = { a, b -> grid[a][b] },
+            value = grid::run,
             previous = previous?.let { it.op1 to it.op2 },
         )
         val animal = Animals.all[Random.nextInt(Animals.all.size)]

@@ -94,23 +94,17 @@ object Storage {
         prefs().edit().putInt("win_streak.$key", value).apply()
     }
 
-    // --- Math (Addition) ---
-    // 20x20 to match the 0..19 indexing docs/lessons.md gives the addition
-    // and subtraction grids. Counting Subtraction Level 1 reaches op1 = 16,
-    // which the old 16-wide array could not hold.
-    fun loadMathStreaks(): Array<IntArray> {
-        val p = prefs()
-        val out = Array(20) { IntArray(20) }
-        for (a in 0..19) for (b in 0..19) {
-            out[a][b] = p.getInt("math.streak.$a.$b", 0)
-        }
-        return out
+    // --- Question grids ---
+    // How many times running each question was answered right, one
+    // namespace per kind of question. See practice/QuestionGrids.kt.
+    fun loadQuestionRun(grid: String, a: Int, b: Int): Int =
+        prefs().getInt("$grid.$a.$b", 0)
+
+    fun saveQuestionRun(grid: String, a: Int, b: Int, value: Int) {
+        prefs().edit().putInt("$grid.$a.$b", value).apply()
     }
 
-    fun saveMathStreak(a: Int, b: Int, value: Int) {
-        prefs().edit().putInt("math.streak.$a.$b", value).apply()
-    }
-
+    // --- Math ---
     fun loadMathCounts(): Pair<Int, Int> {
         val p = prefs()
         return p.getInt("math.correct", 0) to p.getInt("math.wrong", 0)
@@ -123,60 +117,7 @@ object Storage {
             .apply()
     }
 
-    // --- Math (Subtraction) ---
-    fun loadSubtractionStreaks(): Array<IntArray> {
-        val p = prefs()
-        val out = Array(20) { IntArray(20) }
-        for (a in 0..19) for (b in 0..19) {
-            out[a][b] = p.getInt("subtraction.streak.$a.$b", 0)
-        }
-        return out
-    }
-
-    fun saveSubtractionStreak(a: Int, b: Int, value: Int) {
-        prefs().edit().putInt("subtraction.streak.$a.$b", value).apply()
-    }
-
-    // --- Math (Multiplication equations) ---
-    // Product-coverage grid shared by the Horizontal / Vertical / Number
-    // Line multiplication presentations (tap-the-product lessons). Separate
-    // from the counting-multiplication grid (`multiplication.streak`).
-    fun loadMultiplicationGridStreaks(): Array<IntArray> {
-        val p = prefs()
-        val out = Array(20) { IntArray(20) }
-        for (a in 0..19) for (b in 0..19) {
-            out[a][b] = p.getInt("multgrid.streak.$a.$b", 0)
-        }
-        return out
-    }
-
-    fun saveMultiplicationGridStreak(a: Int, b: Int, value: Int) {
-        prefs().edit().putInt("multgrid.streak.$a.$b", value).apply()
-    }
-
-    // --- Math (Division) ---
-    // grid[level][dividend][divisor], dividend 0..40 and divisor 0..8.
-    // Only the cells where the division comes out whole are ever written,
-    // so the grid is sparse by design — see DIVISION_CELLS in
-    // division/CountingDivisionViewModel.kt. The two levels ask the same
-    // questions with different on-screen scaffolding, so each keeps its
-    // own coverage: Level 1 has to be earned without the pens giving the
-    // answer away.
-    fun loadDivisionStreaks(): Array<Array<IntArray>> =
-        Array(2) { level ->
-            Array(41) { dividend ->
-                IntArray(9) { divisor ->
-                    prefs().getInt("division.streak.$level.$dividend.$divisor", 0)
-                }
-            }
-        }
-
-    fun saveDivisionStreak(level: Int, dividend: Int, divisor: Int, value: Int) {
-        prefs().edit()
-            .putInt("division.streak.$level.$dividend.$divisor", value)
-            .apply()
-    }
-
+    // --- Counting Division ---
     fun loadDivisionCounts(): Pair<Int, Int> {
         val p = prefs()
         return p.getInt("division.correct", 0) to p.getInt("division.wrong", 0)
@@ -186,27 +127,6 @@ object Storage {
         prefs().edit()
             .putInt("division.correct", correct)
             .putInt("division.wrong", wrong)
-            .apply()
-    }
-
-    // --- Math (Division equations) ---
-    // Coverage for the symbolic division presentations — Horizontal,
-    // Vertical and Number Line — kept per level and separate from the
-    // counting lesson's grid, the way the multiplication equation grid is
-    // separate from the counting multiplication one. Doing it with pens is
-    // not the same as doing it from the numbers alone.
-    fun loadDivisionEquationStreaks(): Array<Array<IntArray>> =
-        Array(2) { level ->
-            Array(41) { dividend ->
-                IntArray(9) { divisor ->
-                    prefs().getInt("diveq.streak.$level.$dividend.$divisor", 0)
-                }
-            }
-        }
-
-    fun saveDivisionEquationStreak(level: Int, dividend: Int, divisor: Int, value: Int) {
-        prefs().edit()
-            .putInt("diveq.streak.$level.$dividend.$divisor", value)
             .apply()
     }
 
@@ -320,13 +240,6 @@ object Storage {
     }
 
     // --- Counting Multiplication ---
-    fun loadMultiplicationStreak(op1: Int, op2: Int): Int =
-        prefs().getInt("multiplication.streak.$op1.$op2", 0)
-
-    fun saveMultiplicationStreak(op1: Int, op2: Int, value: Int) {
-        prefs().edit().putInt("multiplication.streak.$op1.$op2", value).apply()
-    }
-
     fun loadMultiplicationCounts(): Pair<Int, Int> {
         val p = prefs()
         return p.getInt("multiplication.correct", 0) to p.getInt("multiplication.wrong", 0)
@@ -344,16 +257,6 @@ object Storage {
     // being renamed from Multiplication Operands, and are not derived
     // from the lesson id, so moving them would only cost a learner their
     // coverage for nothing.
-    // Coverage grid for "which two numbers are being multiplied"; cells
-    // track correct identifications of (op1, op2). Separate from the
-    // Counting Multiplication product grid above.
-    fun loadMultiplicationOperandsStreak(op1: Int, op2: Int): Int =
-        prefs().getInt("multoperands.streak.$op1.$op2", 0)
-
-    fun saveMultiplicationOperandsStreak(op1: Int, op2: Int, value: Int) {
-        prefs().edit().putInt("multoperands.streak.$op1.$op2", value).apply()
-    }
-
     fun loadMultiplicationOperandsCounts(): Pair<Int, Int> {
         val p = prefs()
         return p.getInt("multoperands.correct", 0) to p.getInt("multoperands.wrong", 0)
@@ -548,12 +451,16 @@ object Storage {
             editor.apply()
         }
 
-        if (!p.contains("migration.v8")) {
+        // Whether an earlier launch already ran v8, in the form that could
+        // mark lessons complete by a rule v9 replaces.
+        val hadV8 = p.contains("migration.v8")
+        if (!hadV8) {
             // One "passed" flag became two: tentatively complete and
-            // complete. Anything already passed met the stricter bar, so it
-            // carries over as both. Every lesson's run of correct answers
-            // now lives at `win_streak.<LessonId>`, where some kept it
-            // under `win_streak.run.<LessonId>`.
+            // complete. Anything already passed is at least tentatively
+            // complete; whether it is complete is for the question grids to
+            // say, unless a grown-up set it by hand. Every lesson's run of
+            // correct answers now lives at `win_streak.<LessonId>`, where
+            // some kept it under `win_streak.run.<LessonId>`.
             val editor = p.edit()
             Lessons.all.forEach { def ->
                 val id = def.id.name
@@ -566,12 +473,44 @@ object Storage {
                 if (passed || run >= LessonProgress.TENTATIVE_AT) {
                     editor.putBoolean("lesson.$id.tentative", true)
                 }
-                if (passed) editor.putBoolean("lesson.$id.complete", true)
+                if (passed && p.getBoolean("lesson.$id.manualOverride", false)) {
+                    editor.putBoolean("lesson.$id.complete", true)
+                }
                 editor.remove("lesson.$id.passed")
                 editor.remove("lesson.$id.manualOverride")
                 editor.remove("win_streak.run.$id")
             }
             editor.putBoolean("migration.v8", true)
+            editor.apply()
+        }
+
+        if (!p.contains("migration.v9")) {
+            // Complete came to mean two right in a row on every question,
+            // not a long run of any. Flags set by the old rule are dropped;
+            // lessons whose questions are all done get theirs straight back.
+            //
+            // Multiplication and division also kept separate grids per
+            // screen or level. Each is now one grid that every lesson
+            // asking the question shares, holding its best run so far.
+            val editor = p.edit()
+            if (hadV8) {
+                Lessons.all.forEach { editor.remove("lesson.${it.id.name}.complete") }
+            }
+            fun merge(into: String, from: List<String>, rows: Int, cols: Int) {
+                for (a in 0 until rows) for (b in 0 until cols) {
+                    val best = (from + into).maxOf { p.getInt("$it.$a.$b", 0) }
+                    if (best > 0) editor.putInt("$into.$a.$b", best)
+                    from.forEach { editor.remove("$it.$a.$b") }
+                }
+            }
+            merge("multgrid.streak", listOf("multiplication.streak"), rows = 20, cols = 20)
+            merge(
+                "divgrid.streak",
+                listOf("division.streak.0", "division.streak.1", "diveq.streak.0", "diveq.streak.1"),
+                rows = 41,
+                cols = 9,
+            )
+            editor.putBoolean("migration.v9", true)
             editor.apply()
         }
     }

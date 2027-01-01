@@ -3,12 +3,14 @@ package com.dividetask.homeschoolteacher.lesson
 /**
  * How far a learner has got with one lesson.
  *
- * Every lesson is judged by the same rule, on runs of answers alone:
+ * Every lesson is judged by the same rule:
  *
  * - **Tentatively complete** after [TENTATIVE_AT] correct in a row. The
  *   lessons behind it unlock, and it starts to come up infrequently.
- * - **Complete** after [COMPLETE_AT] correct in a row. It comes up only
- *   rarely, as revision.
+ * - **Complete** once it is tentatively complete and every question it can
+ *   ask has been answered right twice running. It comes up only rarely, as
+ *   revision. The questions are counted by `PracticeGrid`, over every
+ *   lesson that asks them.
  * - **Struggling** while the last [STRUGGLING_AT] or more answers were all
  *   wrong. Earlier lessons that are not complete yet take priority.
  *
@@ -32,9 +34,17 @@ data class LessonProgress(
             correctStreak = run,
             wrongStreak = if (correct) 0 else wrongStreak + 1,
             tentativelyComplete = tentativelyComplete || run >= TENTATIVE_AT,
-            complete = complete || run >= COMPLETE_AT,
+            complete = complete,
         )
     }
+
+    /**
+     * None of the lesson's questions are left. That completes it, but only
+     * once it is tentatively complete: its questions may all have been
+     * answered in other lessons, and a learner who has never seen this way
+     * of asking them still has to meet it.
+     */
+    fun withNoQuestionsLeft(): LessonProgress = copy(complete = complete || tentativelyComplete)
 
     /** Completed by hand, for a lesson the learner already knows. */
     fun markedComplete(): LessonProgress =
@@ -43,9 +53,6 @@ data class LessonProgress(
     companion object {
         /** Correct answers in a row that tentatively complete a lesson. */
         const val TENTATIVE_AT = 4
-
-        /** Correct answers in a row that complete it outright. */
-        const val COMPLETE_AT = 8
 
         /** Wrong answers in a row that mark it as a struggle. */
         const val STRUGGLING_AT = 2

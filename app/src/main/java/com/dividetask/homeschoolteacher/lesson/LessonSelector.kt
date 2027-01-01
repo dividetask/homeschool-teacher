@@ -75,18 +75,21 @@ class LessonSelector(private val runners: List<LessonRunner>) : ViewModel() {
     }
 
     init {
+        completeMastered()
         // Default mode is Random. Roll the first lesson immediately.
         rollRandomLesson(previous = null)
     }
 
     /** Pick a specific lesson from the menu. Runs that lesson indefinitely. */
     fun selectLesson(id: LessonId) {
+        completeMastered()
         _mode.value = SelectionMode.SingleLesson
         startRound(id, runs = Int.MAX_VALUE)
     }
 
     /** Switch to Random rotation, immediately rolling a new lesson. */
     fun selectRandom() {
+        completeMastered()
         _mode.value = SelectionMode.Random
         rollRandomLesson(previous = null)
     }
@@ -94,11 +97,13 @@ class LessonSelector(private val runners: List<LessonRunner>) : ViewModel() {
     /** Switch to the progress / debug view. Activity ViewModels are untouched. */
     fun selectProgress() {
         _intro.value = null
+        completeMastered()
         _mode.value = SelectionMode.Progress
     }
 
     /** Called by a lesson screen when one instance of the lesson finishes. */
     fun onLessonInstanceCompleted() {
+        completeMastered()
         val current = _currentLesson.value
         if (_mode.value == SelectionMode.Random) {
             remaining--
@@ -108,6 +113,15 @@ class LessonSelector(private val runners: List<LessonRunner>) : ViewModel() {
             }
         }
         startInstance(current)
+    }
+
+    /**
+     * Complete every lesson that has run out of questions. All of them are
+     * checked, not just the one on screen, because lessons share questions:
+     * an answer in one can be the last another was waiting for.
+     */
+    private fun completeMastered() = runners.forEach { runner ->
+        ProgressStore.completeMastered(runner.lessons.filter { runner.questionsLeft(it) == 0 })
     }
 
     /**

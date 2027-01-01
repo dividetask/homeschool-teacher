@@ -6,12 +6,12 @@ import kotlin.random.Random
 enum class GridOperation { Add, Subtract, Multiply, Divide }
 
 /**
- * Shared policy for the lessons that track coverage in an operand grid:
- * which cell to ask next, and how many correct answers a cell needs
- * before it counts as covered.
+ * Shared policy for the lessons that keep a grid of questions: which one to
+ * ask next, and when one is finished.
  *
- * Coverage steers what gets *asked*. It has no say in whether a lesson is
- * complete — that is judged on runs of answers, by `LessonProgress`.
+ * A cell holds how many times running its question has been answered right,
+ * and is finished at [CELL_TARGET]. Unfinished questions are asked first,
+ * and a lesson with none left is complete (see `LessonProgress`).
  *
  * Pure so it can be exercised in unit tests without Android ViewModels or
  * SharedPreferences — the ViewModels supply their own cell list and a
@@ -21,14 +21,11 @@ enum class GridOperation { Add, Subtract, Multiply, Divide }
  *
  * Some cells are barely worth drilling: adding or subtracting zero,
  * multiplying by zero or one, dividing by one. A learner gets them right
- * on sight, so asking them as often as `7 × 8` wastes the round. They are
- * damped in two ways:
+ * on sight, so asking them as often as `7 × 8` wastes the round. They need
+ * [CELL_TARGET] in a row like any other, but are damped in two ways:
  *
- * - they need only [EASY_CELL_TARGET] correct answer to count as covered,
- *   where an ordinary cell needs [CELL_TARGET]; and
  * - whenever a pool is drawn from, they carry [EASY_CELL_WEIGHT] — half
- *   the weight of an ordinary cell — so they come up half as often both
- *   while the lesson is still being covered and afterwards; and
+ *   the weight of an ordinary cell — so they come up half as often; and
  * - the easy cells *together* never take more than [EASY_SHARE_CAP] of a
  *   pool. Halving each cell is not enough on its own where most of a
  *   lesson's cells are easy: Multiplication Difficulty 0 has sixteen easy
@@ -53,11 +50,8 @@ enum class GridOperation { Add, Subtract, Multiply, Divide }
  */
 object PracticeGrid {
 
-    /** Correct answers an ordinary cell needs before it counts as covered. */
+    /** Correct answers in a row that finish a question. */
     const val CELL_TARGET = 2
-
-    /** Correct answers an easy cell needs — see [isEasy]. */
-    const val EASY_CELL_TARGET = 1
 
     /** Pick weight of an easy cell, against 1.0 for an ordinary one. */
     const val EASY_CELL_WEIGHT = 0.5
@@ -65,7 +59,7 @@ object PracticeGrid {
     /** Most of a pool the easy cells may take between them. */
     const val EASY_SHARE_CAP = 1.0 / 6.0
 
-    /** Chance of ignoring coverage and picking from the whole grid. */
+    /** Chance of picking from the whole grid, finished questions and all. */
     private const val WILDCARD_CHANCE = 0.10
 
     /**
@@ -82,21 +76,21 @@ object PracticeGrid {
         GridOperation.Divide -> b <= 1 || a == 0
     }
 
-    /** Correct answers this cell needs before it counts as covered. */
-    fun target(operation: GridOperation, a: Int, b: Int): Int =
-        if (isEasy(operation, a, b)) EASY_CELL_TARGET else CELL_TARGET
+    /** How many of [cells] are still short of [CELL_TARGET] in a row. */
+    fun <T> left(cells: List<T>, value: (T) -> Int): Int =
+        cells.count { value(it) < CELL_TARGET }
 
     /**
      * Pick the next cell to ask.
      *
-     * One roll in ten ignores coverage entirely and draws from the whole
-     * grid. Otherwise the draw is from the cells furthest behind their
-     * [target] — so a never-asked ordinary cell outranks one already
-     * answered right once — and once every cell is covered, from the whole
-     * grid again. Easy cells are drawn at [EASY_CELL_WEIGHT] throughout.
+     * One roll in ten draws from the whole grid. Otherwise the draw is from
+     * the unfinished cells, those with the shortest run first — so a
+     * question never asked, or just answered wrong, outranks one already
+     * answered right once — and once none are left, from the whole grid
+     * again. Easy cells are drawn at [EASY_CELL_WEIGHT] throughout.
      *
      * @param cells every cell the lesson can ask, as `(a, b)`.
-     * @param value current coverage count of a cell.
+     * @param value how many times running a cell was answered right.
      * @param previous the cell just asked, avoided when there is a choice.
      * @param balanceBy optional key whose every value should come up
      *   equally often regardless of how many cells carry it — see
@@ -114,7 +108,6 @@ object PracticeGrid {
         value = { (a, b) -> value(a, b) },
         previous = previous,
         random = random,
-        target = { (a, b) -> target(operation, a, b) },
         weight = { (a, b) ->
             if (isEasy(operation, a, b)) EASY_CELL_WEIGHT else 1.0
         },
@@ -125,26 +118,25 @@ object PracticeGrid {
     /**
      * The same selection for a grid whose cells are not `(op1, op2)`
      * pairs — the binary lessons key theirs by `(operator, op1, op2)`.
-     * [target] and [weight] default to the ordinary values, since only
-     * the arithmetic grids have easy cells.
+     * [weight] defaults to the ordinary value, since only the arithmetic
+     * grids have easy cells.
      */
     fun <T> choose(
         cells: List<T>,
         value: (T) -> Int,
         previous: T?,
         random: Random = Random,
-        target: (T) -> Int = { CELL_TARGET },
         weight: (T) -> Double = { 1.0 },
         balanceBy: ((T) -> Int)? = null,
         easy: (T) -> Boolean = { false },
     ): T {
         require(cells.isNotEmpty()) { "No cells to choose from" }
-        val behind = cells.filter { value(it) < target(it) }
-        val basePool = if (behind.isEmpty() || random.nextDouble() < WILDCARD_CHANCE) {
+        val unfinished = cells.filter { value(it) < CELL_TARGET }
+        val basePool = if (unfinished.isEmpty() || random.nextDouble() < WILDCARD_CHANCE) {
             cells
         } else {
-            val deepest = behind.maxOf { target(it) - value(it) }
-            behind.filter { target(it) - value(it) == deepest }
+            val shortest = unfinished.minOf(value)
+            unfinished.filter { value(it) == shortest }
         }
         val pool = if (previous != null && basePool.size > 1) {
             basePool.filter { it != previous }.ifEmpty { basePool }

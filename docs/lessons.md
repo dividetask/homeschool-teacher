@@ -10,8 +10,8 @@ stays short.
 The app teaches by stepping a learner through a list of named **lessons**.
 Each lesson belongs to one **category**, uses a defined **screen** to
 present problems, and reads and writes one or more defined **variables**.
-It is judged on runs of right and wrong answers alone, by the same rule
-for every lesson (see **Lesson progress**), and may be locked until the
+It is judged on runs of right and wrong answers, by the same rule for
+every lesson (see **Lesson progress**), and may be locked until the
 lessons it builds on are far enough along.
 
 All stored variables persist across app restarts.
@@ -23,11 +23,22 @@ Every lesson carries three flags:
 | Flag                     | Set when                            | Effect                                             |
 | ------------------------ | ----------------------------------- | -------------------------------------------------- |
 | **Tentatively complete** | 4 correct answers in a row          | Unlocks the next lessons; comes up infrequently    |
-| **Complete**             | 8 correct answers in a row          | Comes up only rarely, as revision                  |
+| **Complete**             | 2 correct in a row on every question | Comes up only rarely, as revision                 |
 | **Struggling**           | 2 or more wrong answers in a row    | Earlier lessons that are not complete take priority |
 
-- The runs are per lesson and carry over from one round, and one day, to
-  the next. **Give up** counts as a wrong answer.
+- The run of 4, and the wrong answers, are counted per lesson, whatever
+  the questions. They carry over from one round, and one day, to the next.
+  **Give up** counts as a wrong answer.
+- The runs of 2 are counted **per question, across lessons**. `2 + 3` and
+  `3 + 2` are two questions, but `2 + 3` with animals, stacked, or on a
+  number line is one: right once in each of two lessons is two in a row,
+  and a mistake in any of them starts it again for all. A lesson's
+  questions are all the cells it can ask (see Rules § Standard operand
+  ranges). Those short of 2 in a row are asked first (see Rules § Random
+  problem selection).
+- A lesson has to be tentatively complete before it can be complete. Its
+  questions may all be finished in other lessons before it is ever played,
+  and the learner still has to meet this way of asking them.
 - Tentatively complete and complete are **sticky**. A later mistake takes
   neither away, so nothing a learner has unlocked ever locks again.
 - Struggling is not sticky: one correct answer in that lesson clears it.
@@ -128,56 +139,36 @@ as 0, 1, 2 in that order); `op1` and `op2` indexed `0..7`. Level 0 only
 writes the `0..1` sub-grid. Default zero.
 
 ### `multiplication_grid[op1][op2]`
-Integer 2D array, `op1` and `op2` indexed `0..9`. Default zero. Cell
-tracks correct answers for the matching multiplication problem when
-shown via the Counting Multiplication Screen.
-
-### `multiplication_equation_grid[op1][op2]`
-Integer 2D array, `op1` and `op2` indexed `0..15` (Level 0 fills the
-`0..4` slice, Level 1 the `0..8` slice). Product-coverage grid
-shared by the Horizontal / Vertical / Number Line multiplication screens
-(tap-the-product lessons). Separate from `multiplication_grid` (the
-counting/product lesson) and `multiplication_operands_grid`. Default zero.
+Integer 2D array, `op1` and `op2` indexed `0..19` (Difficulty 0 asks the
+`0..4` slice, Difficulty 1 the `0..8` slice). Cell holds how many times
+running that product was answered right, shared by every lesson that asks
+for it: Counting, Horizontal, Vertical and Number Line. Default zero.
 
 ### `multiplication_operands_grid[op1][op2]`
-Integer 2D array, `op1` and `op2` indexed `1..4`. Cell tracks correct
-identifications of the two operands in Multiplication Construction — Level 0
-(separate from `multiplication_grid`, which tracks products in Counting
-Multiplication).
+Integer 2D array, `op1` and `op2` indexed `1..4`. Cell holds how
+many times running the two operands were named right in Multiplication
+Construction — Level 0. Separate from `multiplication_grid`, because naming
+the numbers is a different question from working out their product.
 Default zero.
 
 ### `addition_grid[op1][op2]`
 Integer 2D array, `op1` and `op2` indexed `0..19` (length 20 each). The
 row index is a first operand, which subtraction takes to 16; no operand
-itself passes 8. Cell
-tracks correct answers for the matching addition problem when shown via
-the Vertical, Horizontal, or Number Line equation screens. Shared
-across those three screens.
+itself passes 8. Cell holds how many times running that sum was answered
+right, shared by every addition lesson.
 
 ### `subtraction_grid[op1][op2]`
-Integer 2D array, `op1` and `op2` indexed `0..19`. Cell tracks correct
-answers for the matching subtraction problem when shown via the
-Vertical, Horizontal, or Number Line equation screens. Shared across
-those three screens.
+Integer 2D array, `op1` and `op2` indexed `0..19`. Cell holds how many
+times running that subtraction was answered right, shared by every
+subtraction lesson.
 
-### `division_grid[level][dividend][divisor]`
-Integer 3D array. `level ∈ 0..1`; `dividend` indexed `0..40`; `divisor`
-indexed `0..8`. Cell tracks correct answers for `dividend ÷ divisor` at
-that level. Only the cells where the division comes out whole are ever
-asked, so the grid is **sparse by design** — `division_grid[0][7][2]`,
-for instance, stays at zero forever and is not counted towards mastery.
-Each level keeps its own coverage: answering without the pens giving the
-answer away is the point of Level 1, so Level 0's coverage must not pass
-it. Default zero.
-
-### `division_equation_grid[level][dividend][divisor]`
-Integer 3D array, shaped like `division_grid` — `level ∈ 0..1`, dividend
-`0..40`, divisor `0..8` — and sparse for the same reason: only the pairs
-that divide exactly are ever asked. Coverage for the **symbolic**
-division presentations (Horizontal, Vertical, Number Line), shared by all
-three at a level and separate from the counting lesson's grid. Sharing
-animals out into pens is not the same skill as dividing from the numbers
-alone, so neither passes the other. Default zero.
+### `division_grid[dividend][divisor]`
+Integer 2D array. `dividend` indexed `0..40`; `divisor` indexed `0..8`.
+Cell holds how many times running `dividend ÷ divisor` was answered right,
+shared by every division lesson at both levels. Only the cells where the
+division comes out whole are ever asked, so the grid is **sparse by
+design** — `division_grid[7][2]`, for instance, stays at zero forever and
+is not one of any lesson's questions. Default zero.
 
 ### `wrong_streak[lesson]`
 Integer, one per math lesson: wrong answers in a row, reset to zero by any
@@ -720,12 +711,14 @@ lesson:
   Difficulty 1 grids are sparse in their top-right corner, the same way
   the division grid is sparse everywhere `X` does not divide `Z`.
 
-Coverage is tracked over the cells a lesson can actually ask, never over
-cells its ceiling rules out.
+Those cells are a lesson's **questions**: what it takes to complete it is
+counted over the ones it can actually ask, never over cells its ceiling
+rules out.
 
 ### Easy cells
 
-Some cells are right on sight and are not worth drilling like the rest:
+Some cells are right on sight and are not worth drilling like the rest.
+They need 2 in a row like any other, but come up less often:
 
 | Operation      | Easy when                                              |
 | -------------- | ------------------------------------------------------ |
@@ -734,19 +727,20 @@ Some cells are right on sight and are not worth drilling like the rest:
 | Multiplication | either operand is `0` or `1`                           |
 | Division       | `divisor <= 1` (or `dividend == 0`, never asked)       |
 
-Three things follow, wherever a lesson uses an operand grid:
+Two things follow, wherever a lesson uses an operand grid:
 
-- **`cell_target(op1, op2)`** — the count a cell needs before it counts
-  as covered — is **1** for an easy cell and **2** for every other cell.
-- Easy cells are drawn at **half the weight** of an ordinary cell, so
-  they come up about half as often. This holds both while the lesson is
-  still being covered and once every cell is covered.
+- Easy cells are drawn at **half the weight** of an ordinary cell in the
+  same pool, so they come up about half as often.
 - The easy cells **together** never take more than **one problem in six**.
   Halving each cell is not enough where most of a lesson's cells are
   easy: Multiplication Difficulty 0 has sixteen easy cells against nine
   ordinary ones, so half weight still leaves nearly half of every round
   on `× 0` and `× 1`. The cap binds only in that case — every other
   lesson already sits under it and is left exactly as it was.
+
+Neither keeps an easy cell from being finished: once the ordinary cells
+have pulled ahead, the pool is the easy ones alone. Shares once every cell
+is finished:
 
 | Lesson                          | Easy share, half weight only | With the cap |
 | ------------------------------- | ---------------------------- | ------------ |
@@ -757,8 +751,7 @@ Three things follow, wherever a lesson uses an operand grid:
 | Division Difficulty 1           | 7%                           | 7%           |
 
 Grids that are not arithmetic (the binary AND/OR/XOR grids, the per-word
-reading lists) have no easy cells: every one of their cells needs 2 and
-every one is drawn at the same weight. The binary lessons otherwise run
+reading lists) have no easy cells: every one is drawn at the same weight. The binary lessons otherwise run
 the same selection as the arithmetic ones, over their own
 `(operator, op1, op2)` cells.
 
@@ -785,18 +778,18 @@ seven divisors level with each other.
 
 ### Random problem selection (math grid)
 
-A coverage grid decides which problem a lesson asks next. It has no say
-in whether the lesson is complete; that is judged on runs of answers
-(see Lesson progress).
+Questions not yet answered right 2 times in a row are asked first. The
+grid that decides this is the one that says when a lesson is complete (see
+Lesson progress).
 
 For lessons that use a 2D operand grid:
 
 1. Roll `wildcard ∈ 1..10`.
-2. If `wildcard == 1`, or every cell has reached its `cell_target`,
-   draw from the lesson's whole declared operand range.
-3. Otherwise, draw from the cells furthest behind their `cell_target`
-   (largest `cell_target(op1, op2) - grid[op1][op2]` first), so a cell
-   that has never been asked outranks one already answered right once.
+2. If `wildcard == 1`, or every cell has reached 2, draw from all the
+   lesson's questions.
+3. Otherwise, draw from the cells still short of 2, lowest first, so a
+   question never asked, or just answered wrong, outranks one already
+   answered right once.
 
 Every draw is weighted: an easy cell counts half as much as an ordinary
 one (see Rules § Easy cells), and where the lesson names a balance
@@ -1307,8 +1300,8 @@ picker, already does.
 - **Screen:** Counting Multiplication Screen (same boxed animal groups),
   but the operands are hidden and the answer surface is the Operand
   Picker (below) instead of the numeric grid. The product is never shown.
-- **Variables:** `multiplication_operands_grid` — a separate coverage
-  grid from Counting Multiplication, cells indexed `(op1, op2) ∈ 1..4`.
+- **Variables:** `multiplication_operands_grid` — its own question grid,
+  cells indexed `(op1, op2) ∈ 1..4`.
 - **Random variables:** the standard range for this family and
   Difficulty (see Rules § Standard operand ranges) — the operand
   picker means neither operand is 0
@@ -1328,7 +1321,7 @@ picker, already does.
 - **Runs per round:** 4
 - **Unlock conditions:** Number Line Multiplication — Level 0 passed.
 - **Screen:** Horizontal Equation Screen (`×` operator)
-- **Variables:** `multiplication_equation_grid`, `win_streak[9][Horizontal]`
+- **Variables:** `multiplication_grid`, `win_streak[9][Horizontal]`
 - **Random variables:** the standard range for this family and
   Difficulty (see Rules § Standard operand ranges)
 - **Answer surface:** Numeric Grid (0..16)
@@ -1342,7 +1335,7 @@ picker, already does.
 - **Runs per round:** 4
 - **Unlock conditions:** Number Line Multiplication — Level 0 passed.
 - **Screen:** Vertical Equation Screen (`×` operator)
-- **Variables:** `multiplication_equation_grid`, `win_streak[9][Vertical]`
+- **Variables:** `multiplication_grid`, `win_streak[9][Vertical]`
 - **Random variables:** the standard range for this family and
   Difficulty (see Rules § Standard operand ranges)
 - **Answer surface:** Numeric Grid (0..16)
@@ -1357,16 +1350,15 @@ picker, already does.
 - **Unlock conditions:** Counting Multiplication — Level 0 passed.
 - **Screen:** Number Line Equation Screen (`×` operator) — the scrollable,
   markable line from 0; the learner still taps the product.
-- **Variables:** `multiplication_equation_grid`, `win_streak[9][NumberLine]`
+- **Variables:** `multiplication_grid`, `win_streak[9][NumberLine]`
 - **Random variables:** the standard range for this family and
   Difficulty (see Rules § Standard operand ranges)
 - **Answer surface:** Numeric Grid (0..16)
 - **Problem selection:** standard math-grid selection
 
-The three share one `multiplication_equation_grid` (product coverage) but
+The three share `multiplication_grid` with Counting Multiplication, but
 each keeps its own streak, so they pass independently — mirroring the
-Addition / Subtraction Level 0 groups. This grid is separate from the
-counting-multiplication grids.
+Addition / Subtraction Level 0 groups.
 
 ### Horizontal / Vertical / Number Line Multiplication — Level 1
 - **Game UID:** 9
@@ -1380,7 +1372,7 @@ counting-multiplication grids.
   Screen (`×`). The Number Line screen scrolls; it runs 0 to 50 — the
   largest product this tier can ask, 40, plus 10, rounded to the next
   ten (see the product ceiling below).
-- **Variables:** `multiplication_equation_grid` (the same grid as Level 0,
+- **Variables:** `multiplication_grid` (the same grid as Level 0,
   now covering the `0..8` slice), plus each lesson's own `win_streak`.
 - **Random variables:** the standard range for this family and Difficulty
   (see Rules § Standard operand ranges) — `X, Y ∈ 0..8` with the product
@@ -1458,7 +1450,7 @@ independently.
   symbolic Multiplication Level 1 lessons **and** Multiplication
   Operands — Level 0.
 - **Screen:** Animal Division Screen, with `Y` pens
-- **Variables:** `division_grid[0]`, `win_streak[11][0]`
+- **Variables:** `division_grid`, `win_streak[11][0]`
 - **Random variables:** the standard range for this family and
   Difficulty (see Rules § Standard operand ranges) — divisor `X ∈ 1..4`,
   quotient `Y ∈ 1..4`, dividend `Z = X × Y ≤ 16`. The dividend is always
@@ -1476,8 +1468,8 @@ independently.
 - **Runs per round:** 4
 - **Unlock conditions:** Counting Division 0 passed.
 - **Screen:** Animal Division Screen, with eight pens always
-- **Variables:** `division_grid[1]` (its own slice — Level 0 progress
-  does not count towards it), `win_streak[11][1]`
+- **Variables:** `division_grid` (shared with Level 0),
+  `win_streak[11][1]`
 - **Random variables:** the Difficulty 1 range — divisor `X ∈ 1..8`,
   quotient `Y ∈ 1..8`, dividend `Z = X × Y ≤ 40`
 - **Problem selection:** standard math-grid selection, restricted to the
@@ -1496,7 +1488,7 @@ independently.
   Screen (`÷`). The number line runs to the largest **dividend** the
   level asks, not to the answer: the dividend is what a learner counts
   along to work a division out.
-- **Variables:** `division_equation_grid[0]`, plus each lesson's own
+- **Variables:** `division_grid`, plus each lesson's own
   `win_streak`
 - **Random variables:** the standard range for this family and
   Difficulty (see Rules § Standard operand ranges) — divisor and answer
@@ -1515,13 +1507,13 @@ independently.
 - **Unlock conditions:** all three symbolic Division Level 0 lessons
   passed.
 - **Screen:** as Level 0, with the number line running to 40.
-- **Variables:** `division_equation_grid[1]`, plus each lesson's own
+- **Variables:** `division_grid`, plus each lesson's own
   `win_streak`
 - **Random variables:** divisor and answer `1..8`, dividend `≤ 40`
 - **Answer surface:** Numeric Grid (0..9) — the answer is at most 8
 - **Problem selection:** as Level 0
 
-The three presentations share one grid per level but keep their own
+The three presentations share the division grid but keep their own
 streaks, so they pass independently — mirroring the Multiplication
 Level 0 and Level 1 groups.
 
@@ -1734,8 +1726,9 @@ that is always unlocked.
 
 **Complete** marks the lesson tentatively complete and complete by hand —
 use it for a lesson the learner already knows — which unlocks whatever it
-gates. Off **starts the lesson over**: both flags and both runs are
-cleared, and it has to be earned again.
+gates. Off clears both flags and both of the lesson's own runs, so that it
+has to be earned again. Its questions keep theirs, since other lessons
+share them.
 
 ## Random / Mixed mode
 
