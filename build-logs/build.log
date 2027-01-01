@@ -7,15 +7,14 @@ Please add the Kotlin plugin to the common parent project or the root project, t
 If the parent project does not need the plugin, add 'apply false' to the plugin line.
 See: https://docs.gradle.org/current/userguide/plugins.html#sec:subprojects_plugins_dsl
 The Kotlin plugin was loaded in the following projects: ':app', ':shared'
-> Task :app:preBuild UP-TO-DATE
 > Task :shared:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
 > Task :app:preDebugBuild UP-TO-DATE
 > Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
 > Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
 > Task :app:checkDebugAarMetadata UP-TO-DATE
 > Task :app:generateDebugResValues UP-TO-DATE
 > Task :app:mapDebugSourceSetPaths UP-TO-DATE
-> Task :shared:processResources NO-SOURCE
 > Task :app:generateDebugResources UP-TO-DATE
 > Task :app:mergeDebugResources UP-TO-DATE
 > Task :app:packageDebugResources UP-TO-DATE
@@ -23,6 +22,7 @@ The Kotlin plugin was loaded in the following projects: ':app', ':shared'
 > Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
 > Task :app:extractDeepLinksDebug UP-TO-DATE
 > Task :app:processDebugMainManifest UP-TO-DATE
+> Task :shared:processResources NO-SOURCE
 > Task :app:processDebugManifest UP-TO-DATE
 > Task :app:processDebugManifestForPackage UP-TO-DATE
 > Task :app:processDebugResources UP-TO-DATE
@@ -49,7 +49,6 @@ The Kotlin plugin was loaded in the following projects: ':app', ':shared'
 
 > Task :app:compileDebugKotlin
 w: file:///home/brett/Projects/homeschool-teacher/app/src/main/java/com/dividetask/homeschoolteacher/chess/ChessScreen.kt:249:46 Condition is always 'true'.
-w: file:///home/brett/Projects/homeschool-teacher/app/src/main/java/com/dividetask/homeschoolteacher/intro/NumberLineAdditionIntro.kt:126:29 'fun quadraticBezierTo(x1: Float, y1: Float, x2: Float, y2: Float): Unit' is deprecated. Use quadraticTo() for consistency with cubicTo().
 
 > Task :app:compileDebugJavaWithJavac NO-SOURCE
 > Task :app:dexBuilderDebug
@@ -62,5 +61,5 @@ w: file:///home/brett/Projects/homeschool-teacher/app/src/main/java/com/divideta
 > Task :app:assembleDebug
 w: Detected multiple Kotlin daemon sessions at 
 
-BUILD SUCCESSFUL in 18s
+BUILD SUCCESSFUL in 17s
 37 actionable tasks: 9 executed, 28 up-to-date
