@@ -3,6 +3,8 @@ package com.dividetask.homeschoolteacher.division
 import androidx.lifecycle.ViewModel
 import com.dividetask.homeschoolteacher.Storage
 import com.dividetask.homeschoolteacher.lesson.LessonId
+import com.dividetask.homeschoolteacher.lesson.LessonRunner
+import com.dividetask.homeschoolteacher.lesson.ProgressStore
 import com.dividetask.homeschoolteacher.practice.GridOperation
 import com.dividetask.homeschoolteacher.practice.PracticeGrid
 import com.dividetask.homeschoolteacher.reading.Animal
@@ -66,12 +68,6 @@ const val MAX_QUOTIENT = MAX_DIVISOR
 /** Pens shown by Level 1, whatever the divisor is. */
 const val LEVEL1_GROUPS = MAX_DIVISOR
 
-/** Threshold for the per-lesson consecutive-correct streak gate. */
-private const val LESSON_STREAK_TARGET = 4
-
-/** A run of this many correct in a row passes a lesson outright. */
-private const val RUN_TARGET = 8
-
 private val SUPPORTED_LESSONS = setOf(
     LessonId.CountingDivision0,
     LessonId.CountingDivision1,
@@ -83,7 +79,7 @@ private val SUPPORTED_LESSONS = setOf(
  * when it passes the level's ceiling.
  *
  * Note this leaves most of the coverage grid empty — there is no problem
- * for, say, 7 ÷ 2 — so mastery is judged over these cells only and the
+ * for, say, 7 ÷ 2 — so the
  * grid on the Progress screen is deliberately sparse.
  */
 internal fun divisionCells(level: Int): List<Pair<Int, Int>> =
@@ -104,9 +100,11 @@ internal fun divisionCells(level: Int): List<Pair<Int, Int>> =
  *
  * Each level keeps its own coverage grid, the way the binary lessons do:
  * doing it without the pens giving the answer away is the whole point of
- * Level 1, so Level 0's coverage must not pass it.
+ * Level 1, so Level 0's coverage must not count towards it.
  */
-class CountingDivisionViewModel : ViewModel() {
+class CountingDivisionViewModel : ViewModel(), LessonRunner {
+
+    override val lessons: Set<LessonId> get() = SUPPORTED_LESSONS
 
     // grid[level][dividend][divisor]; only the cells a level can ask
     // (see divisionCells) are ever written.
@@ -117,20 +115,6 @@ class CountingDivisionViewModel : ViewModel() {
     /** Coverage per level, indexed `[level][dividend][divisor]`. */
     val streaks: StateFlow<List<List<List<Int>>>> = _gridFlow.asStateFlow()
 
-    private val passedFlow: MutableMap<LessonId, MutableStateFlow<Boolean>> =
-        SUPPORTED_LESSONS.associateWith {
-            MutableStateFlow(Storage.loadLessonPassed(it))
-        }.toMutableMap()
-
-    private val manualOverride: MutableMap<LessonId, Boolean> =
-        SUPPORTED_LESSONS.associateWith { Storage.loadLessonManualOverride(it) }
-            .toMutableMap()
-
-    private val lessonStreaks: MutableMap<LessonId, MutableStateFlow<Int>> =
-        SUPPORTED_LESSONS.associateWith {
-            MutableStateFlow(Storage.loadWinStreak(it.name))
-        }.toMutableMap()
-
     private val _activeLesson = MutableStateFlow(LessonId.CountingDivision0)
     val activeLesson: StateFlow<LessonId> = _activeLesson.asStateFlow()
 
@@ -138,7 +122,6 @@ class CountingDivisionViewModel : ViewModel() {
     val state: StateFlow<DivisionState>
 
     init {
-        evaluatePassedFlags()
         val (correct, wrong) = Storage.loadDivisionCounts()
         val problem = chooseProblem(previous = null)
         _state = MutableStateFlow(
@@ -152,19 +135,7 @@ class CountingDivisionViewModel : ViewModel() {
         state = _state.asStateFlow()
     }
 
-    fun passed(id: LessonId): StateFlow<Boolean> = passedFlow.getValue(id).asStateFlow()
-
-    fun lessonStreak(id: LessonId): StateFlow<Int> = lessonStreaks.getValue(id).asStateFlow()
-
-    fun setPassed(id: LessonId, value: Boolean) {
-        if (id !in SUPPORTED_LESSONS) return
-        passedFlow.getValue(id).value = value
-        manualOverride[id] = value
-        Storage.saveLessonPassed(id, value)
-        Storage.saveLessonManualOverride(id, value)
-    }
-
-    fun startLesson(id: LessonId) {
+    override fun startLesson(id: LessonId) {
         require(id in SUPPORTED_LESSONS) { "CountingDivisionViewModel does not run $id" }
         _activeLesson.value = id
         nextProblem()
@@ -221,11 +192,7 @@ class CountingDivisionViewModel : ViewModel() {
         Storage.saveDivisionStreak(level, problem.dividend, problem.divisor, cell)
         _gridFlow.value = snapshotGrid()
 
-        val streakFlow = lessonStreaks.getValue(lesson)
-        streakFlow.value = if (correct) streakFlow.value + 1 else 0
-        Storage.saveWinStreak(lesson.name, streakFlow.value)
-
-        evaluatePassedFlags()
+        ProgressStore.record(lesson, correct)
 
         _state.update {
             it.copy(
@@ -240,8 +207,7 @@ class CountingDivisionViewModel : ViewModel() {
 
     fun giveUp() {
         val current = _state.value
-        if (current.feedback == DivisionFeedback.Correct ||
-            current.feedback == DivisionFeedback.Revealed) return
+        if (current.feedback != DivisionFeedback.None) return
         val problem = current.problem
         val lesson = _activeLesson.value
         val level = levelOf(lesson)
@@ -249,8 +215,7 @@ class CountingDivisionViewModel : ViewModel() {
         Storage.saveDivisionStreak(level, problem.dividend, problem.divisor, 0)
         _gridFlow.value = snapshotGrid()
 
-        lessonStreaks.getValue(lesson).value = 0
-        Storage.saveWinStreak(lesson.name, 0)
+        ProgressStore.record(lesson, correct = false)
 
         _state.update {
             it.copy(
@@ -283,33 +248,6 @@ class CountingDivisionViewModel : ViewModel() {
     private fun emptyPens(problem: DivisionProblem, lesson: LessonId): List<Int> {
         val count = if (lesson == LessonId.CountingDivision1) LEVEL1_GROUPS else problem.divisor
         return List(count) { 0 }
-    }
-
-    /**
-     * A lesson passes when EITHER its streak reaches [RUN_TARGET], OR
-     * every askable cell has been covered AND the streak has reached
-     * [LESSON_STREAK_TARGET] — the same rule the other math lessons use,
-     * including the lighter coverage target easy cells get (dividing by
-     * one takes one correct answer, not two).
-     */
-    private fun evaluatePassedFlags() {
-        SUPPORTED_LESSONS.forEach { id ->
-            if (manualOverride[id] == true) return@forEach
-            val level = levelOf(id)
-            val covered = PracticeGrid.covered(
-                cells = divisionCells(level),
-                operation = GridOperation.Divide,
-                value = { dividend, divisor -> grid[level][dividend][divisor] },
-            )
-            val streak = lessonStreaks.getValue(id).value
-            val shouldPass = streak >= RUN_TARGET ||
-                (covered && streak >= LESSON_STREAK_TARGET)
-            val flow = passedFlow.getValue(id)
-            if (shouldPass && !flow.value) {
-                flow.value = true
-                Storage.saveLessonPassed(id, true)
-            }
-        }
     }
 
     private fun snapshotGrid(): List<List<List<Int>>> =

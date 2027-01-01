@@ -3,6 +3,8 @@ package com.dividetask.homeschoolteacher
 import android.content.Context
 import android.content.SharedPreferences
 import com.dividetask.homeschoolteacher.lesson.LessonId
+import com.dividetask.homeschoolteacher.lesson.LessonProgress
+import com.dividetask.homeschoolteacher.lesson.Lessons
 
 object Storage {
     private const val PREFS_NAME = "homeschool_teacher"
@@ -20,7 +22,28 @@ object Storage {
     private fun prefs(): SharedPreferences =
         prefs ?: throw IllegalStateException("Storage.init() not called")
 
-    // --- Per-lesson passed flag ---
+    // --- Per-lesson progress ---
+    // The correct run shares the `win_streak.*` namespace described below.
+    fun loadLessonProgress(id: LessonId): LessonProgress {
+        val p = prefs()
+        return LessonProgress(
+            correctStreak = p.getInt("win_streak.${id.name}", 0),
+            wrongStreak = p.getInt("wrong_streak.${id.name}", 0),
+            tentativelyComplete = p.getBoolean("lesson.${id.name}.tentative", false),
+            complete = p.getBoolean("lesson.${id.name}.complete", false),
+        )
+    }
+
+    fun saveLessonProgress(id: LessonId, progress: LessonProgress) {
+        prefs().edit()
+            .putInt("win_streak.${id.name}", progress.correctStreak)
+            .putInt("wrong_streak.${id.name}", progress.wrongStreak)
+            .putBoolean("lesson.${id.name}.tentative", progress.tentativelyComplete)
+            .putBoolean("lesson.${id.name}.complete", progress.complete)
+            .apply()
+    }
+
+    // --- Per-lesson passed flag (parked games and reading lessons only) ---
     fun loadLessonPassed(id: LessonId): Boolean =
         prefs().getBoolean("lesson.${id.name}.passed", false)
 
@@ -42,9 +65,9 @@ object Storage {
 
     /**
      * Whether this lesson is *manually unlocked* — i.e. it should appear in
-     * the menu and Random rotation regardless of whether its parents have
-     * been passed. Independent of [loadLessonPassed]: a manually-unlocked
-     * lesson is available to play but is not marked as completed.
+     * the menu and Random rotation whatever its parents' progress.
+     * Independent of [loadLessonProgress]: a manually-unlocked lesson is
+     * available to play but is not marked as complete.
      */
     fun loadLessonManualUnlock(id: LessonId): Boolean =
         prefs().getBoolean("lesson.${id.name}.manualUnlock", false)
@@ -522,6 +545,33 @@ object Storage {
                 }
             }
             editor.putBoolean("migration.v7", true)
+            editor.apply()
+        }
+
+        if (!p.contains("migration.v8")) {
+            // One "passed" flag became two: tentatively complete and
+            // complete. Anything already passed met the stricter bar, so it
+            // carries over as both. Every lesson's run of correct answers
+            // now lives at `win_streak.<LessonId>`, where some kept it
+            // under `win_streak.run.<LessonId>`.
+            val editor = p.edit()
+            Lessons.all.forEach { def ->
+                val id = def.id.name
+                val passed = p.getBoolean("lesson.$id.passed", false)
+                val run = maxOf(
+                    p.getInt("win_streak.$id", 0),
+                    p.getInt("win_streak.run.$id", 0),
+                )
+                if (run > 0) editor.putInt("win_streak.$id", run)
+                if (passed || run >= LessonProgress.TENTATIVE_AT) {
+                    editor.putBoolean("lesson.$id.tentative", true)
+                }
+                if (passed) editor.putBoolean("lesson.$id.complete", true)
+                editor.remove("lesson.$id.passed")
+                editor.remove("lesson.$id.manualOverride")
+                editor.remove("win_streak.run.$id")
+            }
+            editor.putBoolean("migration.v8", true)
             editor.apply()
         }
     }

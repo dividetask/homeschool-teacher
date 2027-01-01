@@ -3,6 +3,8 @@ package com.dividetask.homeschoolteacher.multiplication
 import androidx.lifecycle.ViewModel
 import com.dividetask.homeschoolteacher.Storage
 import com.dividetask.homeschoolteacher.lesson.LessonId
+import com.dividetask.homeschoolteacher.lesson.LessonRunner
+import com.dividetask.homeschoolteacher.lesson.ProgressStore
 import com.dividetask.homeschoolteacher.practice.GridOperation
 import com.dividetask.homeschoolteacher.practice.PracticeGrid
 import com.dividetask.homeschoolteacher.reading.Animal
@@ -37,27 +39,18 @@ private const val MAX_OPERAND = 4
 internal const val MAX_PRODUCT = MAX_OPERAND * MAX_OPERAND
 private const val GRID_SIZE = 10  // pad room for future levels
 
-/** A run of this many correct in a row passes the lesson outright. */
-private const val RUN_TARGET = 8
-
 /** Every problem this lesson can ask. */
 private val ALL_CELLS: List<Pair<Int, Int>> =
     (0..MAX_OPERAND).flatMap { op1 -> (0..MAX_OPERAND).map { op2 -> op1 to op2 } }
 
-class CountingMultiplicationViewModel : ViewModel() {
+class CountingMultiplicationViewModel : ViewModel(), LessonRunner {
+
+    override val lessons: Set<LessonId> = setOf(LessonId.CountingMultiplication0)
 
     private val grid: Array<IntArray> = Array(GRID_SIZE) { IntArray(GRID_SIZE) }
 
     private val _streaks = MutableStateFlow(snapshotGrid())
     val streaks: StateFlow<List<List<Int>>> = _streaks.asStateFlow()
-
-    private val _passed = MutableStateFlow(
-        Storage.loadLessonPassed(LessonId.CountingMultiplication0),
-    )
-    val passed: StateFlow<Boolean> = _passed.asStateFlow()
-
-    // Consecutive-correct run; reaching RUN_TARGET passes the lesson.
-    private var runStreak: Int = Storage.loadWinStreak("run.CountingMultiplication0")
 
     private val _state: MutableStateFlow<MultiplicationState>
     val state: StateFlow<MultiplicationState>
@@ -66,7 +59,6 @@ class CountingMultiplicationViewModel : ViewModel() {
         for (a in 0 until GRID_SIZE) for (b in 0 until GRID_SIZE) {
             grid[a][b] = Storage.loadMultiplicationStreak(a, b)
         }
-        evaluatePassedFlag()
         val (correct, wrong) = Storage.loadMultiplicationCounts()
         _state = MutableStateFlow(
             MultiplicationState(
@@ -78,14 +70,8 @@ class CountingMultiplicationViewModel : ViewModel() {
         state = _state.asStateFlow()
     }
 
-    fun startLesson() {
+    override fun startLesson(id: LessonId) {
         nextProblem()
-    }
-
-    fun setPassed(value: Boolean) {
-        _passed.value = value
-        Storage.saveLessonPassed(LessonId.CountingMultiplication0, value)
-        Storage.saveLessonManualOverride(LessonId.CountingMultiplication0, value)
     }
 
     fun onAnswer(choice: Int) {
@@ -97,9 +83,7 @@ class CountingMultiplicationViewModel : ViewModel() {
         grid[problem.op1][problem.op2] = newCell
         Storage.saveMultiplicationStreak(problem.op1, problem.op2, newCell)
         _streaks.value = snapshotGrid()
-        runStreak = if (correct) runStreak + 1 else 0
-        Storage.saveWinStreak("run.CountingMultiplication0", runStreak)
-        evaluatePassedFlag()
+        ProgressStore.record(LessonId.CountingMultiplication0, correct)
         _state.update {
             it.copy(
                 feedback = if (correct) MultiplicationFeedback.Correct else MultiplicationFeedback.Wrong,
@@ -113,14 +97,12 @@ class CountingMultiplicationViewModel : ViewModel() {
 
     fun giveUp() {
         val current = _state.value
-        if (current.feedback == MultiplicationFeedback.Correct ||
-            current.feedback == MultiplicationFeedback.Revealed) return
+        if (current.feedback != MultiplicationFeedback.None) return
         val problem = current.problem
         grid[problem.op1][problem.op2] = 0
         Storage.saveMultiplicationStreak(problem.op1, problem.op2, 0)
         _streaks.value = snapshotGrid()
-        runStreak = 0
-        Storage.saveWinStreak("run.CountingMultiplication0", 0)
+        ProgressStore.record(LessonId.CountingMultiplication0, correct = false)
         _state.update {
             it.copy(
                 feedback = MultiplicationFeedback.Revealed,
@@ -138,17 +120,6 @@ class CountingMultiplicationViewModel : ViewModel() {
                 feedback = MultiplicationFeedback.None,
                 selected = null,
             )
-        }
-    }
-
-    private fun evaluatePassedFlag() {
-        if (Storage.loadLessonManualOverride(LessonId.CountingMultiplication0)) return
-        val mastered = PracticeGrid.covered(ALL_CELLS, GridOperation.Multiply) { a, b ->
-            grid[a][b]
-        }
-        if ((mastered || runStreak >= RUN_TARGET) && !_passed.value) {
-            _passed.value = true
-            Storage.saveLessonPassed(LessonId.CountingMultiplication0, true)
         }
     }
 

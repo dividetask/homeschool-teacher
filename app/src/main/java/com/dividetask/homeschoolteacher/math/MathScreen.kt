@@ -1,5 +1,8 @@
 package com.dividetask.homeschoolteacher.math
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -8,7 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +31,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -44,7 +50,6 @@ import com.dividetask.homeschoolteacher.Tts
 import com.dividetask.homeschoolteacher.lesson.LessonId
 import com.dividetask.homeschoolteacher.ui.FeedbackHold
 import com.dividetask.homeschoolteacher.ui.NumericGrid
-import kotlin.random.Random
 import kotlinx.coroutines.delay
 
 // Lessons whose answer is typed on a number pad (Enter to submit) instead
@@ -55,6 +60,30 @@ private val TYPED_ANSWER_LESSONS = setOf(
     LessonId.VerticalMultiplication1,
     LessonId.NumberLineMultiplication1,
 )
+
+// Lessons that show the problem on two hands, as a hint and when counting
+// the answer out.
+private val HAND_LESSONS = setOf(
+    LessonId.Math0,
+    LessonId.HorizontalAddition0,
+)
+
+/** Gap between one number and the next when a problem is counted out. */
+private const val COUNT_STEP_MS = 500L
+
+/**
+ * The hands come up as a hint after every [HINT_EVERY_MS] without an
+ * answer, and stay for [HINT_FOR_MS].
+ */
+private const val HINT_EVERY_MS = 3 * 60_000L
+private const val HINT_FOR_MS = 60_000L
+
+/**
+ * How long an unanswered problem keeps the screen awake. Left to itself a
+ * device dims and locks well before the first hint is due; this covers
+ * three of them, then lets it sleep if nobody is there.
+ */
+private const val STAY_AWAKE_MS = 3 * HINT_EVERY_MS + HINT_FOR_MS
 
 @Composable
 fun MathScreen(
@@ -124,26 +153,55 @@ fun MathScreen(
         inputReady = true
     }
 
-    LaunchedEffect(state.feedback, state.problem) {
-        when (state.feedback) {
-            MathFeedback.Correct -> {
-                delay(FeedbackHold.CORRECT_MS)
-                Tts.stopAll()
-                onCompleted()
-            }
-            MathFeedback.Wrong -> {
-                delay(FeedbackHold.WRONG_MS)
-                Tts.stopAll()
-                onCompleted()
-            }
-            MathFeedback.Revealed -> {
-                delay(FeedbackHold.REVEALED_MS)
-                Tts.stopAll()
-                onCompleted()
-            }
-            else -> Unit
+    val hasHands = active in HAND_LESSONS
+    val waiting = state.feedback == MathFeedback.None
+
+    var hinting by remember(state.problem) { mutableStateOf(false) }
+    LaunchedEffect(state.problem, hasHands, waiting) {
+        hinting = false
+        if (!hasHands || !waiting) return@LaunchedEffect
+        delay(HINT_EVERY_MS)
+        while (true) {
+            hinting = true
+            delay(HINT_FOR_MS)
+            hinting = false
+            delay(HINT_EVERY_MS - HINT_FOR_MS)
         }
     }
+
+    val view = LocalView.current
+    LaunchedEffect(state.problem, hasHands, waiting) {
+        if (!hasHands || !waiting) return@LaunchedEffect
+        view.keepScreenOn = true
+        try {
+            delay(STAY_AWAKE_MS)
+        } finally {
+            view.keepScreenOn = false
+        }
+    }
+
+    // How far the count has got through the animals or fingers.
+    var counted by remember(state.problem) { mutableIntStateOf(0) }
+    LaunchedEffect(state.feedback, state.problem) {
+        val hold = when (state.feedback) {
+            MathFeedback.None -> return@LaunchedEffect
+            MathFeedback.Correct -> FeedbackHold.CORRECT_MS
+            MathFeedback.Wrong -> FeedbackHold.WRONG_MS
+            MathFeedback.Revealed -> FeedbackHold.REVEALED_MS
+        }
+        if (state.showWorking) {
+            if (hasHands) delay(HANDS_UP_MS)
+            for (n in 1..problem.answer) {
+                delay(COUNT_STEP_MS)
+                counted = n
+            }
+        }
+        delay(hold)
+        Tts.stopAll()
+        onCompleted()
+    }
+
+    val handsUp = hasHands && (hinting || state.showWorking)
 
     Column(
         modifier = modifier
@@ -158,7 +216,7 @@ fun MathScreen(
             LessonId.MathPictures,
             LessonId.CountingAddition1,
             LessonId.CountingSubtraction0,
-            LessonId.CountingSubtraction1 -> PictureProblem(problem)
+            LessonId.CountingSubtraction1 -> PictureProblem(problem, counted)
             LessonId.MathNumberLine,
             LessonId.NumberLineAddition0,
             LessonId.NumberLineSubtraction0,
@@ -171,7 +229,31 @@ fun MathScreen(
                 feedback = state.feedback,
                 maxAnswer = numberLineMax,
             )
-            LessonId.HorizontalAddition0,
+            LessonId.HorizontalAddition0 -> {
+                HorizontalProblem(
+                    problem = problem,
+                    answerText = answerText,
+                    feedback = state.feedback,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    ProblemHand(Hand.Left, problem, handsUp, counted, Modifier.width(116.dp))
+                    ProblemHand(Hand.Right, problem, handsUp, counted, Modifier.width(116.dp))
+                }
+            }
+            LessonId.Math0 -> Row(verticalAlignment = Alignment.CenterVertically) {
+                // The stack is tall and narrow, so the hands go either side.
+                ProblemHand(
+                    Hand.Left, problem, handsUp, counted,
+                    Modifier.weight(1f, fill = false).widthIn(max = 140.dp),
+                )
+                Box(modifier = Modifier.padding(horizontal = 12.dp)) {
+                    StackedProblem(problem)
+                }
+                ProblemHand(
+                    Hand.Right, problem, handsUp, counted,
+                    Modifier.weight(1f, fill = false).widthIn(max = 140.dp),
+                )
+            }
             LessonId.HorizontalAddition1,
             LessonId.HorizontalSubtraction0,
             LessonId.HorizontalMultiplication0,
@@ -182,10 +264,7 @@ fun MathScreen(
                 answerText = answerText,
                 feedback = state.feedback,
             )
-            else -> StackedProblem(
-                problem = problem,
-                feedback = state.feedback,
-            )
+            else -> StackedProblem(problem)
         }
 
         Text(
@@ -256,10 +335,7 @@ private fun ScoreItem(label: String, value: Int, color: Color) {
 }
 
 @Composable
-private fun StackedProblem(
-    problem: MathProblem,
-    feedback: MathFeedback,
-) {
+private fun StackedProblem(problem: MathProblem) {
     val onBg = MaterialTheme.colorScheme.onBackground
     Column(horizontalAlignment = Alignment.End) {
         Text(
@@ -286,73 +362,30 @@ private fun StackedProblem(
     }
 }
 
-@Composable
-private fun PictureProblem(problem: MathProblem) {
-    val animalA = problem.leftAnimal
-    val animalB = problem.rightAnimal
-    if (animalA == null || animalB == null) {
-        // Fallback if animals weren't populated for some reason.
-        StackedProblem(problem, MathFeedback.None)
-        return
-    }
-    // Decide once per problem whether each group is arranged on one or two
-    // lines, so recompositions don't reshuffle the layout mid-problem.
-    val (splitLeft, splitRight) = remember(problem) {
-        splitGroup(problem.left) to splitGroup(problem.right)
-    }
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(vertical = 8.dp),
-    ) {
-        AnimalGroup(animal = animalA.emoji, count = problem.left, twoLines = splitLeft)
-        Text(problem.operator.symbol, fontSize = 40.sp, fontWeight = FontWeight.Bold)
-        AnimalGroup(animal = animalB.emoji, count = problem.right, twoLines = splitRight)
-        Text("=", fontSize = 40.sp, fontWeight = FontWeight.Bold)
-        Text("?", fontSize = 40.sp, fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary)
-    }
-}
-
 /**
- * Whether an animal group of [count] emoji should stack on two lines.
- * Always for big groups (they don't fit on one line and are easier to
- * count in two rows); occasionally for smaller ones so kids learn the
- * count doesn't depend on the arrangement.
+ * The hand for one side of [problem]: the left hand shows the first
+ * number, the right hand the second. Its space is always kept, so the
+ * answer buttons don't move under the learner when it comes and goes.
  */
-private fun splitGroup(count: Int): Boolean = when {
-    count > 4 -> true
-    count >= 2 -> Random.nextInt(10) < 3
-    else -> false
-}
-
 @Composable
-private fun AnimalGroup(animal: String, count: Int, twoLines: Boolean) {
-    if (count == 0) {
-        // A zero operand draws as blank space — roughly one animal wide, so
-        // the equation keeps its shape and the gap reads as "none here".
-        Spacer(modifier = Modifier.width(32.dp))
-        return
-    }
-    if (!twoLines) {
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            repeat(count) {
-                Text(text = animal, fontSize = 32.sp)
-            }
-        }
-    } else {
-        // Top row gets the larger half, e.g. 3 -> 2 over 1, 7 -> 4 over 3.
-        val top = (count + 1) / 2
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                repeat(top) {
-                    Text(text = animal, fontSize = 32.sp)
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                repeat(count - top) {
-                    Text(text = animal, fontSize = 32.sp)
-                }
+private fun ProblemHand(
+    hand: Hand,
+    problem: MathProblem,
+    visible: Boolean,
+    counted: Int,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier.fillMaxWidth().aspectRatio(HAND_ASPECT)) {
+        // Keyed by problem so a hand fading out never turns into the next
+        // problem's answer on its way.
+        key(problem) {
+            AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
+                CountingHand(
+                    hand = hand,
+                    raised = if (hand == Hand.Left) problem.left else problem.right,
+                    before = if (hand == Hand.Left) 0 else problem.left,
+                    counted = counted,
+                )
             }
         }
     }

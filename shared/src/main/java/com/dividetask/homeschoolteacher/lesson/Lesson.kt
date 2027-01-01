@@ -6,6 +6,14 @@ enum class Category(val title: String) {
     Reading("Reading"),
 }
 
+/**
+ * The categories the app teaches. It is math only for now: games and
+ * reading keep their definitions, screens and ViewModels, but are in
+ * neither the menu nor the rotation. docs/code.md § Parked categories
+ * says what bringing one back takes.
+ */
+val ACTIVE_CATEGORIES: Set<Category> = setOf(Category.Math)
+
 enum class LessonId {
     TicTacToe0,
     TicTacToeWinBlock,
@@ -65,11 +73,11 @@ data class LessonDefinition(
     val title: String,
     val category: Category,
     /**
-     * Lessons that must be passed before this one unlocks. An empty list
-     * means the lesson is at the head of its chain (always unlocked).
-     * Multiple parents express the docs' "All <Subject> Difficulty N
-     * passed" gate — e.g. Horizontal Addition Level 1 requires all four
-     * Addition Level 0 variants to be passed first.
+     * Lessons that must be at least tentatively complete before this one
+     * unlocks. An empty list means the lesson is at the head of its chain
+     * (always unlocked). Multiple parents express the docs' "All <Subject>
+     * Difficulty N" gate — e.g. Horizontal Addition Level 1 requires all
+     * four Addition Level 0 variants first.
      */
     val parents: List<LessonId> = emptyList(),
 )
@@ -127,26 +135,23 @@ object Lessons {
         LessonDefinition(LessonId.Chess1, "Chess — Level 1", Category.Game, listOf(LessonId.Chess0)),
         LessonDefinition(LessonId.Chess2, "Chess — Level 2", Category.Game, listOf(LessonId.Chess1)),
         LessonDefinition(LessonId.Chess3, "Chess — Level 3", Category.Game, listOf(LessonId.Chess2)),
-        // Addition — Level 0 group. Four sibling presentations of the
-        // same 0..4 problem space (Counting / Vertical / Horizontal /
-        // Number Line). No parents — all unlocked from the start. They
-        // share the math.streak grid for cell coverage, but each lesson
-        // also keeps its own consecutive-correct streak, so the four
-        // are passed independently rather than all together.
+        // Addition — Level 0 group: the same 0..4 problems shown four ways.
+        // Counting animals comes first and is the only lesson open on a
+        // fresh install. The two written forms open together behind it,
+        // and the number line behind both of those.
         LessonDefinition(LessonId.MathPictures, "Counting Addition — Level 0", Category.Math),
-        LessonDefinition(LessonId.Math0, "Vertical Addition — Level 0", Category.Math),
-        LessonDefinition(LessonId.HorizontalAddition0, "Horizontal Addition — Level 0", Category.Math),
-        LessonDefinition(LessonId.NumberLineAddition0, "Number Line Addition — Level 0", Category.Math),
+        LessonDefinition(LessonId.Math0, "Vertical Addition — Level 0", Category.Math, listOf(LessonId.MathPictures)),
+        LessonDefinition(LessonId.HorizontalAddition0, "Horizontal Addition — Level 0", Category.Math, listOf(LessonId.MathPictures)),
+        LessonDefinition(LessonId.NumberLineAddition0, "Number Line Addition — Level 0", Category.Math, listOf(LessonId.Math0, LessonId.HorizontalAddition0)),
         // Addition — Level 1 group. Same four presentations at the wider
-        // range. Number Line Addition 1 is the gateway: it opens as soon
-        // as Number Line Addition 0 is passed, and the other three L1
-        // variants then require all four Addition L0 variants AND Number
-        // Line Addition 1 to be passed.
+        // range. Number Line Addition 1 is the gateway: it opens behind
+        // Number Line Addition 0, and the other three L1 variants then
+        // require all four Addition L0 variants AND Number Line Addition 1.
         LessonDefinition(LessonId.MathNumberLine, "Number Line Addition — Level 1", Category.Math, listOf(LessonId.NumberLineAddition0)),
         LessonDefinition(LessonId.CountingAddition1, "Counting Addition — Level 1", Category.Math, ADDITION_L0 + LessonId.MathNumberLine),
         LessonDefinition(LessonId.Math1, "Vertical Addition — Level 1", Category.Math, ADDITION_L0 + LessonId.MathNumberLine),
         LessonDefinition(LessonId.HorizontalAddition1, "Horizontal Addition — Level 1", Category.Math, ADDITION_L0 + LessonId.MathNumberLine),
-        // Binary unlocks once the whole Addition L0 group is passed;
+        // Binary unlocks behind the whole Addition L0 group;
         // Level 1 additionally requires Binary 0.
         LessonDefinition(LessonId.BinaryOps0, "Binary — Level 0", Category.Math, ADDITION_L0),
         LessonDefinition(LessonId.BinaryOps1, "Binary — Level 1", Category.Math, ADDITION_L0 + LessonId.BinaryOps0),
@@ -163,8 +168,8 @@ object Lessons {
         // way round. Counting only for now — the symbolic presentations stay
         // at Level 0.
         LessonDefinition(LessonId.CountingSubtraction1, "Counting Subtraction — Level 1", Category.Math, SUBTRACTION_L0),
-        // Counting Multiplication unlocks after the whole Subtraction
-        // L0 group is passed. The Level 0 presentations then run in a fixed
+        // Counting Multiplication unlocks behind the whole Subtraction
+        // L0 group. The Level 0 presentations then run in a fixed
         // order: Counting 0 first, then Number Line 0, then the remaining
         // two (Horizontal / Vertical). Counting 1 (identify the operands)
         // opens alongside Number Line 0, off Counting 0.
@@ -179,13 +184,13 @@ object Lessons {
         LessonDefinition(LessonId.NumberLineMultiplication0, "Number Line Multiplication — Level 0", Category.Math, listOf(LessonId.CountingMultiplication0)),
         // The rest of the Level 0 presentations are offered only after
         // Number Line 0. They share one product-coverage grid but each keeps
-        // its own streak, so they pass independently.
+        // its own progress.
         LessonDefinition(LessonId.HorizontalMultiplication0, "Horizontal Multiplication — Level 0", Category.Math, listOf(LessonId.NumberLineMultiplication0)),
         LessonDefinition(LessonId.VerticalMultiplication0, "Vertical Multiplication — Level 0", Category.Math, listOf(LessonId.NumberLineMultiplication0)),
         // Level 1: same three presentations at operands 0..9 (products to
         // 81). The answer is typed on a number pad (Enter to submit) rather
-        // than tapped from a grid. Unlock once all three Level 0 symbolic
-        // multiplication lessons are passed.
+        // than tapped from a grid. Unlocks behind all three Level 0 symbolic
+        // multiplication lessons.
         LessonDefinition(LessonId.HorizontalMultiplication1, "Horizontal Multiplication — Level 1", Category.Math, MULTIPLICATION_EQ_L0),
         LessonDefinition(LessonId.VerticalMultiplication1, "Vertical Multiplication — Level 1", Category.Math, MULTIPLICATION_EQ_L0),
         LessonDefinition(LessonId.NumberLineMultiplication1, "Number Line Multiplication — Level 1", Category.Math, MULTIPLICATION_EQ_L0),
@@ -200,9 +205,8 @@ object Lessons {
         // The symbolic division presentations, following the same order the
         // multiplication ones do: the number line first, off the counting
         // lesson, then the other two off it, then the whole Level 1 tier
-        // once all three Level 0 presentations are passed. They share one
-        // product-style coverage grid per level but keep their own streaks,
-        // so they pass independently.
+        // behind all three Level 0 presentations. They share one
+        // product-style coverage grid per level but keep their own progress.
         LessonDefinition(LessonId.NumberLineDivision0, "Number Line Division — Level 0", Category.Math, listOf(LessonId.CountingDivision0)),
         LessonDefinition(LessonId.HorizontalDivision0, "Horizontal Division — Level 0", Category.Math, listOf(LessonId.NumberLineDivision0)),
         LessonDefinition(LessonId.VerticalDivision0, "Vertical Division — Level 0", Category.Math, listOf(LessonId.NumberLineDivision0)),
@@ -231,22 +235,45 @@ object Lessons {
         LessonDefinition(LessonId.PositionWords2, "Position Words — Level 2", Category.Reading, listOf(LessonId.PositionWords1)),
     ).associateBy { it.id }
 
-    val all: List<LessonDefinition> = definitions.values.toList()
+    /** Every lesson the app teaches, in menu order. */
+    val all: List<LessonDefinition> =
+        definitions.values.filter { it.category in ACTIVE_CATEGORIES }
 
     fun get(id: LessonId): LessonDefinition = definitions.getValue(id)
 
-    /**
-     * Lessons currently available to play. A lesson is available if either
-     *  - every parent has been [passed], OR
-     *  - it has been manually unlocked from the Progress screen (in
-     *    which case its parents are irrelevant for menu visibility).
-     */
-    fun unlocked(
-        passed: Map<LessonId, Boolean>,
-        manualUnlock: Map<LessonId, Boolean> = emptyMap(),
-    ): List<LessonDefinition> =
-        all.filter { def ->
-            manualUnlock[def.id] == true ||
-                def.parents.all { passed[it] == true }
+    /** Everything [id] builds on: its parents, their parents, and so on. */
+    fun prerequisites(id: LessonId): Set<LessonId> {
+        val found = linkedSetOf<LessonId>()
+        fun visit(lesson: LessonId) {
+            get(lesson).parents.forEach { if (found.add(it)) visit(it) }
         }
+        visit(id)
+        return found
+    }
+
+    /** Whether everything [id] directly requires is tentatively complete. */
+    fun parentsMet(id: LessonId, progress: Map<LessonId, LessonProgress>): Boolean =
+        get(id).parents.all { progress.of(it).tentativelyComplete }
+
+    /**
+     * Whether [id] is available to play:
+     *  - its parents are all tentatively complete, OR
+     *  - it has been unlocked by hand from the Progress screen, OR
+     *  - it is tentatively complete itself. Re-ordering the chain must not
+     *    take away a lesson someone has already worked through.
+     */
+    fun isUnlocked(
+        id: LessonId,
+        progress: Map<LessonId, LessonProgress>,
+        manualUnlock: Map<LessonId, Boolean> = emptyMap(),
+    ): Boolean =
+        manualUnlock[id] == true ||
+            progress.of(id).tentativelyComplete ||
+            parentsMet(id, progress)
+
+    /** Every lesson currently available to play. */
+    fun unlocked(
+        progress: Map<LessonId, LessonProgress>,
+        manualUnlock: Map<LessonId, Boolean> = emptyMap(),
+    ): List<LessonDefinition> = all.filter { isUnlocked(it.id, progress, manualUnlock) }
 }

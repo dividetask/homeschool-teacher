@@ -9,22 +9,45 @@ stays short.
 
 The app teaches by stepping a learner through a list of named **lessons**.
 Each lesson belongs to one **category**, uses a defined **screen** to
-present problems, reads and writes one or more defined **variables**,
-and is considered done when its **pass criteria** are met. Lessons may
-be locked until one or more parent lessons are passed.
-
-Every lesson also has a universal fast path: a run of eight correct
-answers in a row passes it outright, regardless of its listed pass
-criteria (see Rules → *Universal win-streak pass*). A lesson can be
-marked passed (or un-passed) by hand from the Progress screen too.
+present problems, and reads and writes one or more defined **variables**.
+It is judged on runs of right and wrong answers alone, by the same rule
+for every lesson (see **Lesson progress**), and may be locked until the
+lessons it builds on are far enough along.
 
 All stored variables persist across app restarts.
 
+## Lesson progress
+
+Every lesson carries three flags:
+
+| Flag                     | Set when                            | Effect                                             |
+| ------------------------ | ----------------------------------- | -------------------------------------------------- |
+| **Tentatively complete** | 4 correct answers in a row          | Unlocks the next lessons; comes up infrequently    |
+| **Complete**             | 8 correct answers in a row          | Comes up only rarely, as revision                  |
+| **Struggling**           | 2 or more wrong answers in a row    | Earlier lessons that are not complete take priority |
+
+- The runs are per lesson and carry over from one round, and one day, to
+  the next. **Give up** counts as a wrong answer.
+- Tentatively complete and complete are **sticky**. A later mistake takes
+  neither away, so nothing a learner has unlocked ever locks again.
+- Struggling is not sticky: one correct answer in that lesson clears it.
+- "Earlier" means everything the lesson builds on — its unlock
+  conditions, theirs, and so on back to the start. Lessons beside it in
+  the chain are not earlier.
+
+What each flag does to the rotation is in § Random / Mixed mode.
+
 ## Categories
 
-- **Game** — game-style activities
-- **Math** — math problem activities
-- **Reading** — reading / letter-recognition activities
+- **Math** — math problem activities. **The only active category.**
+- **Game** — game-style activities. *Parked.*
+- **Reading** — reading / letter-recognition activities. *Parked.*
+
+The app concentrates on math for now. A **parked** category is in neither
+the menu nor the rotation nor the Progress screen. Its lessons stay
+written up below for when they return. Those write-ups still describe the
+single *passed* flag and per-lesson pass criteria that Lesson progress
+has since replaced for math.
 
 ## Difficulty and Subject
 
@@ -41,12 +64,12 @@ Unlock conditions reference these in the form
 
 > All **&lt;Subject&gt;** Difficulty **N** passed.
 
-This is shorthand for "every lesson in the named Subject at the named
-Difficulty has `lesson_passed == true`." For example, the four
+**Passed**, in an unlock condition, means **tentatively complete**. So this
+is shorthand for "every lesson in the named Subject at the named
+Difficulty is at least tentatively complete." For example, the four
 Addition Level 1 variants all sit at Math Subject = *Addition*,
-Difficulty = 1; once each of their `lesson_passed` flags is true,
-"All Addition Difficulty 1 passed" evaluates to true and the next
-tier unlocks.
+Difficulty = 1; once each of them is tentatively complete, "All Addition
+Difficulty 1 passed" holds and the next tier unlocks.
 
 For simple chains (Tic Tac Toe Level 0 → Level 1 → Level 2, Phonemes
 0 → Animals 0, etc.) you can also state the parent lesson by name —
@@ -93,12 +116,9 @@ answer / non-loss increments the slot; any wrong answer, loss, or
   and 1.
 - **Letter Sounds** additionally keeps `win_streak[3][run]`, the
   across-all-letters run.
-- **Every lesson** additionally keeps a `run[lesson]` slot — a plain
-  consecutive-correct run across the whole lesson (increment on correct,
-  reset to zero on any wrong answer or **Give up**). It drives the
-  universal pass rule (see Rules → *Universal win-streak pass*). Games,
-  which are scored per game rather than per answer, use their existing
-  non-loss slot as this run.
+
+For a math lesson this is the run of correct answers that Lesson progress
+is judged on, one slot per lesson.
 
 All slots default to zero and persist across restarts.
 
@@ -159,24 +179,20 @@ three at a level and separate from the counting lesson's grid. Sharing
 animals out into pens is not the same skill as dividing from the numbers
 alone, so neither passes the other. Default zero.
 
-### `lesson_passed[lesson]`
-Boolean, one per lesson. Sticky: once a lesson's pass criteria are met
-the flag is set to `true` and stays `true` even if streaks subsequently
-drop.
+### `wrong_streak[lesson]`
+Integer, one per math lesson: wrong answers in a row, reset to zero by any
+correct one. **Struggling** is simply `wrong_streak >= 2`, and is not
+stored separately.
+
+### `lesson_tentative[lesson]` and `lesson_complete[lesson]`
+Booleans, one of each per math lesson. Sticky — see Lesson progress. A
+complete lesson is always tentatively complete too.
 
 ### `lesson_manual_unlock[lesson]`
 Boolean, one per lesson. Flipping the Progress screen's **Unlocked**
-switch sets this. When `true`, the lesson is considered unlocked
-regardless of whether its parents are passed (see Manual unlock).
-Independent of `lesson_passed[lesson]` — manually unlocking a lesson
-does not mark it as completed.
-
-### `lesson_manual_override[lesson]`
-Boolean, one per lesson. Tracks the Progress screen's **Passed** switch.
-When `true`, the lesson's automatic pass evaluation is suppressed — the
-`lesson_passed` value is pinned by hand. Turning **Passed** on sets both
-`lesson_passed` and this flag to `true`; turning it off sets both back to
-`false`, so the lesson can be earned normally again.
+switch sets this. When `true`, the lesson is unlocked whatever its
+parents' progress (see Manual unlock). It does not mark the lesson as
+complete.
 
 ## Screens
 
@@ -191,12 +207,14 @@ Example for `op1 = 3`, `op2 = 2`, addition:
 🐱🐱🐱 + 🐱🐱 = ?
 ```
 
-Each group is sometimes arranged on **two lines** instead of one —
-always when the operand is greater than 4 (a long single row is hard
-to fit and hard to count), and roughly 30% of the time for groups of
-2–4, so the learner sees that the count doesn't depend on the
-arrangement. The top line gets the larger half (3 → 2 over 1; 7 → 4
-over 3). Example for `op1 = 3`, `op2 = 2` with the left group split:
+Each group is sometimes arranged on **two lines** instead of one, so the
+learner sees that the count doesn't depend on the arrangement: always
+when the operand is greater than 4 (a long single row is hard to count),
+roughly 30% of the time for groups of 2–4, and whenever the two groups
+together would be more than six animals across, the larger group first.
+The top line gets the larger half (3 → 2 over 1; 7 → 4 over 3). The
+animals are sized to fit the screen. Example for `op1 = 3`, `op2 = 2`
+with the left group split:
 
 ```
 🐱🐱
@@ -209,6 +227,9 @@ wide, so the equation keeps its shape and the gap reads as "none here".
 For subtraction the operator becomes `-`. The single animal species used
 is chosen at random per problem.
 
+**Counting out** (Counting Addition — Level 0): a number lands above each
+animal in turn, left group then right. See Rules § Counting out.
+
 **Answer surface:** single-tap grid covering every possible answer
 within the lesson's operand range.
 
@@ -218,6 +239,9 @@ The two operands and operator displayed on a single horizontal line:
 ```
 X + Y = ?
 ```
+
+Horizontal Addition — Level 0 has a pair of **counting hands** below the
+equation (see Rules § Counting hands).
 
 **Answer surface:** single-tap grid covering every possible answer.
 
@@ -229,6 +253,9 @@ The two operands stacked, with the operator on the second line:
 +Y
 ──
 ```
+
+Vertical Addition — Level 0 has a **counting hand** either side of the
+stack (see Rules § Counting hands).
 
 **Answer surface:** single-tap grid covering every possible answer.
 
@@ -575,14 +602,52 @@ the only slot and submits immediately).
 
 Shared rule sets referenced by multiple lessons.
 
+### Counting out
+
+Once one of the three opening lessons is answered — Counting, Vertical
+and Horizontal Addition, Level 0 — the problem is counted out on screen
+before the next one appears. A number lands beside each thing being added
+(each animal, or each raised finger), starting from 1 in the left group
+and carrying straight on into the right, so the last number is the
+answer. They arrive **one at a time, half a second apart**.
+
+It is shown when **either**:
+
+- the answer was wrong (or given up on), whatever the lesson's progress;
+- the lesson was not yet tentatively complete when the question was
+  asked. The answer that tentatively completes it is therefore still
+  counted out; the one after is not.
+
+The usual Show answer time starts once the last number has landed.
+`0 + 0` has nothing to count and goes straight there.
+
+### Counting hands
+
+Vertical and Horizontal Addition — Level 0 draw the problem on two hands,
+palms towards the learner. The left hand raises as many fingers as the
+first number, the right hand as many as the second, index finger first;
+the thumb stays folded, as four is the most either has to show. They open
+from a fist each time they appear.
+
+- **As a hint.** They appear after **three minutes** without an answer and
+  stay for **one minute**, with no numbers on them, and do so again every
+  three minutes: shown from 3:00 to 4:00, 6:00 to 7:00, and so on.
+- **After an answer.** They appear under the same conditions as any other
+  counting out, and the numbers land on the fingertips.
+
+Their space is kept while they are hidden, so the answer buttons never
+move. A device left alone would normally lock before the first hint, so an
+unanswered problem keeps the screen awake for ten minutes — long enough
+for three hints — and then lets it sleep.
+
 ### Lesson intros
 
 Some lessons open with a **worked example**: a short animation that
 solves one problem end to end, narrated, before the questions start.
 
 An intro is **not a lesson**. Nothing is asked, nothing is scored, and
-nothing about it is stored — it has no entry in the catalog, no pass
-criteria, and no row on the Progress screen. It is a preamble attached
+nothing about it is stored — it has no entry in the catalog, no
+progress of its own, and no row on the Progress screen. It is a preamble attached
 to a lesson.
 
 - **When it plays.** Once at the start of a round, whichever way the
@@ -655,8 +720,8 @@ lesson:
   Difficulty 1 grids are sparse in their top-right corner, the same way
   the division grid is sparse everywhere `X` does not divide `Z`.
 
-Pass criteria are judged over the cells a lesson can actually ask, never
-over cells its ceiling rules out.
+Coverage is tracked over the cells a lesson can actually ask, never over
+cells its ceiling rules out.
 
 ### Easy cells
 
@@ -719,6 +784,10 @@ Only the division lessons name one, and it is the **divisor**. It leaves
 seven divisors level with each other.
 
 ### Random problem selection (math grid)
+
+A coverage grid decides which problem a lesson asks next. It has no say
+in whether the lesson is complete; that is judged on runs of answers
+(see Lesson progress).
 
 For lessons that use a 2D operand grid:
 
@@ -801,6 +870,9 @@ times, so the pacing does not change from screen to screen:
 - **Wrong answer:** 2 seconds.
 - **Give up / reveal:** 1.6 seconds.
 
+Where the problem is counted out first (Rules § Counting out), the hold
+begins when the last number has landed.
+
 Two lessons wait longer because they are still playing audio when the
 answer lands, and both say so in their own definition: **Phonemes**
 carries a **Show answer time** row (a single value replacing all three),
@@ -844,6 +916,8 @@ over the next one.
 
 ## Lesson catalog
 
+Game and Reading lessons are parked (see Categories).
+
 | Game UID | Lesson                              | Category | Unlock                            |
 | -------- | ----------------------------------- | -------- | --------------------------------- |
 | 0        | Tic Tac Toe — Level 0               | Game     | —                                 |
@@ -855,9 +929,9 @@ over the next one.
 | 1        | Chess — Level 2                     | Game     | Chess 1                           |
 | 1        | Chess — Level 3                     | Game     | Chess 2                           |
 | 2        | Counting Addition — Level 0          | Math     | —                                 |
-| 2        | Horizontal Addition — Level 0       | Math     | —                                 |
-| 2        | Vertical Addition — Level 0         | Math     | —                                 |
-| 2        | Number Line Addition — Level 0      | Math     | —                                 |
+| 2        | Vertical Addition — Level 0         | Math     | Counting Addition 0 passed        |
+| 2        | Horizontal Addition — Level 0       | Math     | Counting Addition 0 passed        |
+| 2        | Number Line Addition — Level 0      | Math     | Vertical + Horizontal Addition 0 passed |
 | 2        | Number Line Addition — Level 1      | Math     | Number Line Addition 0 passed     |
 | 2        | Counting Addition — Level 1          | Math     | All Addition Diff 0 + Number Line Addition 1 |
 | 2        | Horizontal Addition — Level 1       | Math     | All Addition Diff 0 + Number Line Addition 1 |
@@ -1029,8 +1103,7 @@ over the next one.
   Difficulty (see Rules § Standard operand ranges)
 - **Problem selection:** standard math-grid selection
   (see Rules § Random problem selection (math grid))
-- **Pass criteria:** `addition_grid[op1][op2] >= cell_target(op1, op2)`
-  for every cell the lesson can ask **AND** `win_streak[2][0] >= 4`
+- **After an answer:** counted out (see Rules § Counting out)
 
 ### Horizontal Addition — Level 0
 - **Game UID:** 2
@@ -1038,14 +1111,14 @@ over the next one.
 - **Difficulty:** 0
 - **Category:** Math
 - **Runs per round:** 4
-- **Unlock conditions:** always.
+- **Unlock conditions:** Counting Addition — Level 0 passed.
 - **Screen:** Horizontal Equation Screen (addition operator)
 - **Variables:** `addition_grid`, `win_streak[2][0]`
 - **Random variables:** the standard range for this family and
   Difficulty (see Rules § Standard operand ranges)
 - **Problem selection:** standard math-grid selection
-- **Pass criteria:** `addition_grid[op1][op2] >= cell_target(op1, op2)`
-  for every cell the lesson can ask **AND** `win_streak[2][0] >= 4`
+- **Hint:** counting hands (see Rules § Counting hands)
+- **After an answer:** counted out on the hands (see Rules § Counting out)
 
 ### Vertical Addition — Level 0
 - **Game UID:** 2
@@ -1053,14 +1126,14 @@ over the next one.
 - **Difficulty:** 0
 - **Category:** Math
 - **Runs per round:** 4
-- **Unlock conditions:** always.
+- **Unlock conditions:** Counting Addition — Level 0 passed.
 - **Screen:** Vertical Equation Screen (addition operator)
 - **Variables:** `addition_grid`, `win_streak[2][0]`
 - **Random variables:** the standard range for this family and
   Difficulty (see Rules § Standard operand ranges)
 - **Problem selection:** standard math-grid selection
-- **Pass criteria:** `addition_grid[op1][op2] >= cell_target(op1, op2)`
-  for every cell the lesson can ask **AND** `win_streak[2][0] >= 4`
+- **Hint:** counting hands (see Rules § Counting hands)
+- **After an answer:** counted out on the hands (see Rules § Counting out)
 
 ### Number Line Addition — Level 0
 - **Game UID:** 2
@@ -1068,14 +1141,13 @@ over the next one.
 - **Difficulty:** 0
 - **Category:** Math
 - **Runs per round:** 4
-- **Unlock conditions:** always.
+- **Unlock conditions:** Vertical Addition — Level 0 and
+  Horizontal Addition — Level 0 passed.
 - **Screen:** Number Line Equation Screen (addition operator)
 - **Variables:** `addition_grid`, `win_streak[2][0]`
 - **Random variables:** the standard range for this family and
   Difficulty (see Rules § Standard operand ranges)
 - **Problem selection:** standard math-grid selection
-- **Pass criteria:** `addition_grid[op1][op2] >= cell_target(op1, op2)`
-  for every cell the lesson can ask **AND** `win_streak[2][0] >= 4`
 
 ### Counting Addition — Level 1
 - **Game UID:** 2
@@ -1090,8 +1162,6 @@ over the next one.
 - **Random variables:** the standard range for this family and
   Difficulty (see Rules § Standard operand ranges)
 - **Problem selection:** standard math-grid selection
-- **Pass criteria:** `addition_grid[op1][op2] >= cell_target(op1, op2)`
-  for every cell the lesson can ask **AND** `win_streak[2][1] >= 4`
 
 ### Horizontal Addition — Level 1
 - **Game UID:** 2
@@ -1105,8 +1175,6 @@ over the next one.
 - **Random variables:** the standard range for this family and
   Difficulty (see Rules § Standard operand ranges)
 - **Problem selection:** standard math-grid selection
-- **Pass criteria:** `addition_grid[op1][op2] >= cell_target(op1, op2)`
-  for every cell the lesson can ask **AND** `win_streak[2][1] >= 4`
 
 ### Vertical Addition — Level 1
 - **Game UID:** 2
@@ -1120,8 +1188,6 @@ over the next one.
 - **Random variables:** the standard range for this family and
   Difficulty (see Rules § Standard operand ranges)
 - **Problem selection:** standard math-grid selection
-- **Pass criteria:** `addition_grid[op1][op2] >= cell_target(op1, op2)`
-  for every cell the lesson can ask **AND** `win_streak[2][1] >= 4`
 
 ### Number Line Addition — Level 1
 - **Game UID:** 2
@@ -1135,8 +1201,6 @@ over the next one.
 - **Random variables:** the standard range for this family and
   Difficulty (see Rules § Standard operand ranges)
 - **Problem selection:** standard math-grid selection
-- **Pass criteria:** `addition_grid[op1][op2] >= cell_target(op1, op2)`
-  for every cell the lesson can ask **AND** `win_streak[2][1] >= 4`
 
 ### Binary — Level 0
 - **Game UID:** 8
@@ -1153,8 +1217,6 @@ over the next one.
 - **Answer surface:** Binary Keypad (1 slot)
 - **Problem selection:** standard math-grid selection over the 3-D
   `(operator, op1, op2)` cell space.
-- **Pass criteria:** `binary_grid[0][operator][op1][op2] >= 2` for
-  every operator and every `op1, op2 ∈ 0..1`.
 
 ### Binary — Level 1
 - **Game UID:** 8
@@ -1171,8 +1233,6 @@ over the next one.
 - **Answer surface:** Binary Keypad (3 slots)
 - **Problem selection:** standard math-grid selection over the 3-D
   `(operator, op1, op2)` cell space.
-- **Pass criteria:** `binary_grid[1][operator][op1][op2] >= 2` for
-  every operator and every `op1, op2 ∈ 0..7`.
 
 ### Counting Subtraction — Level 1
 - **Game UID:** 7
@@ -1188,8 +1248,6 @@ over the next one.
 - **Answer surface:** Numeric Grid (0..9) — the largest difference is 8,
   padded to a full row
 - **Problem selection:** standard math-grid selection
-- **Pass criteria:** `subtraction_grid[op1][op2] >= cell_target(op1, op2)`
-  for every cell the lesson can ask **AND** `win_streak[7][1] >= 4`
 
 The number taken away and the answer both come from the same `0..8`
 range as Addition Level 1, so the number they come off runs to 16 — the
@@ -1212,8 +1270,6 @@ subtraction screens stay at Level 0.
 - **Answer surface:** Numeric Grid (0..16)
 - **Problem selection:** standard math-grid selection over the
   `(op1, op2)` cell space.
-- **Pass criteria:**
-  `multiplication_grid[op1][op2] >= cell_target(op1, op2)` for every cell the lesson can ask.
 
 ### Multiplication Construction — Level 0
 Building the equation is its own exercise rather than a harder level of
@@ -1263,9 +1319,6 @@ picker, already does.
   undoes the first pick before submitting.
 - **Problem selection:** standard math-grid selection over the
   `(op1, op2) ∈ 1..4` cell space.
-- **Pass criteria:**
-  `multiplication_operands_grid[op1][op2] >= cell_target(op1, op2)` for
-  every cell the lesson can ask.
 
 ### Horizontal Multiplication — Level 0
 - **Game UID:** 9
@@ -1280,9 +1333,6 @@ picker, already does.
   Difficulty (see Rules § Standard operand ranges)
 - **Answer surface:** Numeric Grid (0..16)
 - **Problem selection:** standard math-grid selection
-- **Pass criteria:**
-  `multiplication_equation_grid[op1][op2] >= cell_target(op1, op2)` for
-  every `op1, op2 ∈ 0..4` **AND** `win_streak >= 4`
 
 ### Vertical Multiplication — Level 0
 - **Game UID:** 9
@@ -1297,9 +1347,6 @@ picker, already does.
   Difficulty (see Rules § Standard operand ranges)
 - **Answer surface:** Numeric Grid (0..16)
 - **Problem selection:** standard math-grid selection
-- **Pass criteria:**
-  `multiplication_equation_grid[op1][op2] >= cell_target(op1, op2)` for
-  every `op1, op2 ∈ 0..4` **AND** `win_streak >= 4`
 
 ### Number Line Multiplication — Level 0
 - **Game UID:** 9
@@ -1315,9 +1362,6 @@ picker, already does.
   Difficulty (see Rules § Standard operand ranges)
 - **Answer surface:** Numeric Grid (0..16)
 - **Problem selection:** standard math-grid selection
-- **Pass criteria:**
-  `multiplication_equation_grid[op1][op2] >= cell_target(op1, op2)` for
-  every `op1, op2 ∈ 0..4` **AND** `win_streak >= 4`
 
 The three share one `multiplication_equation_grid` (product coverage) but
 each keeps its own streak, so they pass independently — mirroring the
@@ -1348,10 +1392,6 @@ counting-multiplication grids.
   presses **Enter** (products up to 40 are too many for a tap grid).
 - **Problem selection:** standard math-grid selection over the cells the
   ceiling allows.
-- **Pass criteria:**
-  `multiplication_equation_grid[op1][op2] >= cell_target(op1, op2)` for
-  every cell the lesson can ask **AND** `win_streak >= 4` (per lesson) —
-  never over pairs the product ceiling rules out.
 
 Like Level 0, the three presentations share the grid and pass
 independently.
@@ -1368,8 +1408,6 @@ independently.
 - **Random variables:** the standard range for this family and
   Difficulty (see Rules § Standard operand ranges)
 - **Problem selection:** standard math-grid selection
-- **Pass criteria:** `subtraction_grid[op1][op2] >= cell_target(op1, op2)`
-  for every cell the lesson can ask **AND** `win_streak[7][0] >= 4`
 
 ### Horizontal Subtraction — Level 0
 - **Game UID:** 7
@@ -1383,8 +1421,6 @@ independently.
 - **Random variables:** the standard range for this family and
   Difficulty (see Rules § Standard operand ranges)
 - **Problem selection:** standard math-grid selection
-- **Pass criteria:** `subtraction_grid[op1][op2] >= cell_target(op1, op2)`
-  for every cell the lesson can ask **AND** `win_streak[7][0] >= 4`
 
 ### Vertical Subtraction — Level 0
 - **Game UID:** 7
@@ -1398,8 +1434,6 @@ independently.
 - **Random variables:** the standard range for this family and
   Difficulty (see Rules § Standard operand ranges)
 - **Problem selection:** standard math-grid selection
-- **Pass criteria:** `subtraction_grid[op1][op2] >= cell_target(op1, op2)`
-  for every cell the lesson can ask **AND** `win_streak[7][0] >= 4`
 
 ### Number Line Subtraction — Level 0
 - **Game UID:** 7
@@ -1413,8 +1447,6 @@ independently.
 - **Random variables:** the standard range for this family and
   Difficulty (see Rules § Standard operand ranges)
 - **Problem selection:** standard math-grid selection
-- **Pass criteria:** `subtraction_grid[op1][op2] >= cell_target(op1, op2)`
-  for every cell the lesson can ask **AND** `win_streak[7][0] >= 4`
 
 ### Counting Division — Level 0
 - **Game UID:** 11
@@ -1435,9 +1467,6 @@ independently.
   cells above (the rest of `division_grid` is never asked), **balanced on
   the divisor** (see Rules § Balanced operands) so dividing by one does
   not crowd out the rest
-- **Pass criteria:**
-  `division_grid[0][dividend][divisor] >= cell_target(dividend, divisor)`
-  for every askable cell **AND** `win_streak[11][0] >= 4`
 
 ### Counting Division — Level 1
 - **Game UID:** 11
@@ -1453,9 +1482,6 @@ independently.
   quotient `Y ∈ 1..8`, dividend `Z = X × Y ≤ 40`
 - **Problem selection:** standard math-grid selection, restricted to the
   askable cells, balanced on the divisor as at Level 0
-- **Pass criteria:**
-  `division_grid[1][dividend][divisor] >= cell_target(dividend, divisor)`
-  for every askable cell **AND** `win_streak[11][1] >= 4`
 
 ### Horizontal / Vertical / Number Line Division — Level 0
 - **Game UID:** 11
@@ -1479,9 +1505,6 @@ independently.
   at most 4 here, padded to a full row
 - **Problem selection:** standard math-grid selection over the askable
   cells, **balanced on the divisor** (see Rules § Balanced operands)
-- **Pass criteria:**
-  `division_equation_grid[0][dividend][divisor] >= cell_target(dividend,
-  divisor)` for every askable cell **AND** `win_streak >= 4` (per lesson)
 
 ### Horizontal / Vertical / Number Line Division — Level 1
 - **Game UID:** 11
@@ -1497,9 +1520,6 @@ independently.
 - **Random variables:** divisor and answer `1..8`, dividend `≤ 40`
 - **Answer surface:** Numeric Grid (0..9) — the answer is at most 8
 - **Problem selection:** as Level 0
-- **Pass criteria:**
-  `division_equation_grid[1][dividend][divisor] >= cell_target(dividend,
-  divisor)` for every askable cell **AND** `win_streak >= 4` (per lesson)
 
 The three presentations share one grid per level but keep their own
 streaks, so they pass independently — mirroring the Multiplication
@@ -1688,75 +1708,58 @@ Level 0 and Level 1 groups.
 A lesson is **unlocked** if its unlock conditions are met. Conditions
 can be:
 
-- **Always** — the lesson is at the head of its chain.
-- **Single parent** — the named lesson is passed (`lesson_passed[parent]
-  == true`).
+- **Always** — the lesson is at the head of its chain. Counting Addition —
+  Level 0 is the only one, so a fresh install opens on it alone.
+- **Single parent** — the named lesson is passed.
 - **All-of** — every named lesson is passed. Used for the cross-screen
   Addition / Subtraction tiers; spelled either as "All &lt;Subject&gt;
   Difficulty N passed" (e.g. all four Counting/Horizontal/Vertical/
   Number Line variants of Addition at Difficulty 0) or, equivalently,
   as the lesson-by-lesson list.
 
-A lesson is **passed** the first time its pass criteria are met. Once
-passed, the lesson stays passed even if the learner subsequently fails
-problems within it. A passed lesson can still be opened and practiced
-from the menu.
-
-### Universal win-streak pass
-
-Every lesson passes when **either** its own listed pass criteria are
-met **or** its `run[lesson]` slot reaches **8** (eight correct answers
-in a row). The run resets to zero on any wrong answer or **Give up**,
-so the fast path requires a clean streak. This lets a learner who
-already knows the material clear a lesson quickly instead of grinding
-every cell, word, or letter to its per-item target.
-
-The run is the same mechanism Tic Tac Toe always used; it is now shared
-by every category. Where a lesson's own criteria previously combined a
-run with per-item mastery using **AND** (Letter Sounds), the two are
-now combined with **OR** — either alone passes the lesson. Games, which
-already passed at a non-loss streak of 8, are unchanged.
+**Passed** here means tentatively complete. A lesson that is itself
+tentatively complete is always unlocked, whatever its parents say, so
+re-ordering the chain never takes away something a learner has done.
 
 ### Manual unlock
 
 The Progress screen exposes two switches beside every lesson:
-**Unlocked** and **Passed**.
+**Unlocked** and **Complete**.
 
-**Unlocked** flips `lesson_manual_unlock[lesson]`. On, it **manually
-unlocks** the lesson — it appears in the menu and the Random / Mixed
-rotation right away, even if its prerequisites haven't been passed yet.
-Off relocks it (it remains available if its parents have been passed
-naturally). This does **not** mark the lesson passed — the learner
-still has to play and pass it the normal way for downstream gates to
-open. Switches on entry-level lessons (no prerequisites) are disabled —
-those lessons are always available regardless.
+**Unlocked** flips `lesson_manual_unlock[lesson]`. On, the lesson appears
+in the menu and the Random / Mixed rotation right away, whatever comes
+before it. Off relocks it, unless its unlock conditions are met anyway. It
+does **not** mark the lesson complete. The switch is disabled on a lesson
+that is always unlocked.
 
-**Passed** flips `lesson_manual_override[lesson]` and sets
-`lesson_passed[lesson]` to match. On, it marks the lesson complete by
-hand — use it to skip a lesson the learner already knows — which
-unlocks whatever it gates, exactly as a normally-earned pass would.
-Off clears both flags so the lesson can be earned normally again. It is
-enabled for every lesson.
-
-Together these let a parent jump a learner ahead to try a more advanced
-lesson before mastering everything below it, or skip a lesson outright.
+**Complete** marks the lesson tentatively complete and complete by hand —
+use it for a lesson the learner already knows — which unlocks whatever it
+gates. Off **starts the lesson over**: both flags and both runs are
+cleared, and it has to be earned again.
 
 ## Random / Mixed mode
 
 When the **Random / Mixed** menu option is active, after every
 completed round the app draws the next activity randomly from the pool
-of **all currently unlocked lessons**.
+of **all currently unlocked lessons**, by how far along they are:
 
-**Revision share:** one draw in ten goes to a lesson the learner has
-**already passed**; the other nine go to lessons **still unpassed**.
-Within each of the two groups the pick is uniform. When one group is
-empty — nothing passed yet, or everything passed — every draw comes
-from the other.
+| Group                                  | Share of draws |
+| -------------------------------------- | -------------- |
+| Still learning (not tentatively complete) | 80%         |
+| Tentatively complete                   | 15%            |
+| Complete                               | 5%             |
 
-**Category change:** the whole category just played is excluded from the
-next draw, so a run of Math is followed by Reading or a Game rather than
-more Math. The filter is dropped if it would leave the pool empty (e.g.
-only one category is unlocked).
+An empty group's share is split among the others in proportion. Within a
+group every lesson is equally likely, except that the lesson just played
+is not drawn again while its group has another.
+
+**Struggling:** while any lesson is a struggle, **three draws in four** go
+instead to the earlier lessons it builds on that are not complete yet. The
+fourth is drawn as above, so the lesson itself still comes round — only a
+correct answer there clears the flag. With nothing earlier left
+incomplete, the draw is unchanged. A lesson that becomes a struggle
+part-way through a round ends the round there, if there is something
+earlier to go back to.
 
 Each draw runs the picked lesson's **Runs per round** (see Rules §
 Runs per round) problems / games before re-drawing. Counts live in
@@ -1773,10 +1776,6 @@ session:
 
 ## Persistence
 
-All variables described in the Variables section — the single
-`win_streak` (every consecutive-correct / non-loss streak in the app),
-`addition_grid`, `subtraction_grid`, `multiplication_grid`,
-`binary_grid`, plus `lesson_passed` and `lesson_manual_unlock` — are
-written to the device's app-local storage and reloaded on launch. They
-survive closing the app, killing it from recents, and rebooting the
-device.
+All variables described in the Variables section are written to the
+device's app-local storage and reloaded on launch. They survive closing
+the app, killing it from recents, and rebooting the device.

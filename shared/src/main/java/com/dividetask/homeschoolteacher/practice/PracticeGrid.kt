@@ -10,6 +10,9 @@ enum class GridOperation { Add, Subtract, Multiply, Divide }
  * which cell to ask next, and how many correct answers a cell needs
  * before it counts as covered.
  *
+ * Coverage steers what gets *asked*. It has no say in whether a lesson is
+ * complete — that is judged on runs of answers, by `LessonProgress`.
+ *
  * Pure so it can be exercised in unit tests without Android ViewModels or
  * SharedPreferences — the ViewModels supply their own cell list and a
  * lookup into whatever grid they keep.
@@ -82,29 +85,6 @@ object PracticeGrid {
     /** Correct answers this cell needs before it counts as covered. */
     fun target(operation: GridOperation, a: Int, b: Int): Int =
         if (isEasy(operation, a, b)) EASY_CELL_TARGET else CELL_TARGET
-
-    /** Whether every cell has reached its [target]. */
-    fun covered(
-        cells: List<Pair<Int, Int>>,
-        operation: GridOperation,
-        value: (Int, Int) -> Int,
-    ): Boolean = covered(
-        cells = cells,
-        value = { (a, b) -> value(a, b) },
-        target = { (a, b) -> target(operation, a, b) },
-    )
-
-    /**
-     * Whether every cell has reached its target, for a grid whose cells
-     * are not `(op1, op2)` pairs — the binary lessons key theirs by
-     * `(operator, op1, op2)`. Defaults to the ordinary [CELL_TARGET],
-     * since only the arithmetic grids have easy cells.
-     */
-    fun <T> covered(
-        cells: List<T>,
-        value: (T) -> Int,
-        target: (T) -> Int = { CELL_TARGET },
-    ): Boolean = cells.all { cell -> value(cell) >= target(cell) }
 
     /**
      * Pick the next cell to ask.

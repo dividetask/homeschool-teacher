@@ -44,21 +44,6 @@ class PracticeGridTest {
     }
 
     @Test
-    fun `coverage accepts an easy cell answered right once`() {
-        val values = cells.associateWith { (a, b) ->
-            if (a == 0 || b == 0) 1 else 2
-        }.toMutableMap()
-        assertTrue(
-            PracticeGrid.covered(cells, GridOperation.Add) { a, b -> values.getValue(a to b) },
-        )
-        // An ordinary cell one short is still not covered.
-        values[2 to 3] = 1
-        assertFalse(
-            PracticeGrid.covered(cells, GridOperation.Add) { a, b -> values.getValue(a to b) },
-        )
-    }
-
-    @Test
     fun `untouched ordinary cells are drilled before untouched easy ones`() {
         // Nothing answered yet, so ordinary cells are two behind their
         // target and easy cells only one: easy cells should only surface

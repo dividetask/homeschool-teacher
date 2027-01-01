@@ -11,10 +11,12 @@ The codebase has two Gradle modules:
   on Android, Compose, or persistence. The intent is that this is the
   set of files we can move into a Kotlin Multiplatform `commonMain`
   source set when an iOS target is added: `lesson/Lesson.kt`,
-  `lesson/LessonRoulette.kt`, `chess/ChessEngine.kt`,
+  `lesson/LessonProgress.kt`, `lesson/LessonRoulette.kt`,
+  `chess/ChessEngine.kt`,
   `tictactoe/GameLogic.kt`, `practice/PracticeGrid.kt`,
-  `reading/Animal.kt`. The unit tests (`LessonRouletteTest`,
-  `PracticeGridTest`) also live here.
+  `reading/Animal.kt`. The unit tests (`LessonsTest`,
+  `LessonProgressTest`, `LessonRouletteTest`, `PracticeGridTest`) also
+  live here.
 - **`:app`** — Android application module. Compose UI, `Storage` (built
   on SharedPreferences), `Tts` (Android `TextToSpeech`), `AppConfig`
   (parses `config.yaml`), `LessonSelector` (orchestrator wiring the
@@ -40,29 +42,33 @@ homeschoolteacher/
 ├── ClipPlayer.kt            Bundled-audio-clip player (MediaPlayer),
 │                            used by Letter Sounds to play word clips.
 ├── lesson/
-│   └── LessonSelector.kt    The orchestrator. Knows which lesson is
-│                            active, decides what's next. (The lesson
-│                            registry itself lives in :shared.)
+│   ├── LessonSelector.kt    The orchestrator. Knows which lesson is
+│   │                        active, decides what's next. (The lesson
+│   │                        registry itself lives in :shared.)
+│   ├── LessonRunner.kt      What a lesson ViewModel offers the selector.
+│   └── ProgressStore.kt     Every lesson's progress, live and persisted.
 ├── ui/
 │   ├── HomeschoolTeacherApp.kt   Top-level composable. Drawer, top
 │   │                             bar, dispatch to the right screen.
 │   ├── ProficiencyBar.kt    Passed-count-per-category header. No longer
 │   │                        rendered (kept for reference).
 │   ├── ProgressScreen.kt    Debug/inspection screen + per-lesson
-│   │                        "Unlocked" and "Passed" switches.
+│   │                        "Unlocked" and "Complete" switches.
 │   └── theme/Theme.kt       Material3 color scheme.
-├── tictactoe/               Lessons: TicTacToe0, TicTacToe1
+├── tictactoe/               PARKED. Lessons: TicTacToe0, TicTacToe1
 │   ├── GameViewModel.kt     Runs whichever TTT lesson is active.
 │   └── GameScreen.kt        Compose UI for both TTT lessons.
-├── chess/                   Lessons: Chess0..Chess3
+├── chess/                   PARKED. Lessons: Chess0..Chess3
 │   ├── ChessViewModel.kt    Runs whichever chess lesson is active.
 │   └── ChessScreen.kt
-├── math/                    Lessons: addition variants — L0:
-│   ├── MathViewModel.kt     MathPictures (counting), Math0
-│   └── MathScreen.kt        (vertical), HorizontalAddition0,
-│                            NumberLineAddition0; L1: Math1
-│                            (vertical), HorizontalAddition1,
-│                            MathNumberLine.
+├── math/                    Lessons: every addition and subtraction
+│   │                        lesson, and written multiplication and
+│   │                        division.
+│   ├── MathViewModel.kt
+│   ├── MathScreen.kt        The screen, and the timing of hints and
+│   │                        counting out.
+│   ├── PictureProblem.kt    Two groups of animals, numbered as counted.
+│   └── CountingHands.kt     A drawn hand raising 0..4 fingers.
 ├── intro/                   Worked examples played before a round.
 │   ├── LessonIntro.kt       Which lessons have one; shared operand roll.
 │   ├── IntroPieces.kt       Counted animal, group box, sizing.
@@ -87,7 +93,7 @@ homeschoolteacher/
 │   ├── CountingMultiplicationViewModel.kt / CountingMultiplicationScreen.kt
 │   └── MultiplicationConstructionViewModel.kt / MultiplicationConstructionScreen.kt
 │                            (read the groups, pick the two operands)
-└── reading/                 Lessons: LetterSounds0, Phonemes0,
+└── reading/                 PARKED. Lessons: LetterSounds0, Phonemes0,
     ├── LetterSounds.kt      Reading0, SightWords0/1, RhymingWords0
     ├── LetterSoundsViewModel.kt / LetterSoundsScreen.kt
     ├── Phonemes.kt
@@ -109,7 +115,9 @@ without Android.
 
 Pure-Kotlin logic lives in `shared/src/main/java/...`: `lesson/Lesson.kt`
 (LessonId + registry), `lesson/LessonRoulette.kt` (random selection),
-`practice/PracticeGrid.kt` (which operand cell a math lesson asks next,
+`lesson/LessonProgress.kt` (what makes a lesson tentatively complete,
+complete or a struggle), `practice/PracticeGrid.kt` (which operand cell a
+math lesson asks next,
 and how much coverage each one needs), `chess/ChessEngine.kt`,
 `tictactoe/GameLogic.kt`, `reading/Animal.kt`.
 
@@ -147,41 +155,60 @@ data class LessonDefinition(
     val id: LessonId,
     val title: String,
     val category: Category,
-    /** Multiple parents express the docs' "All <Subject> Difficulty N
-     * passed" gate — every parent must be passed for the lesson to
-     * unlock. Empty list = entry-level. */
+    /** Every parent must be tentatively complete for the lesson to
+     * unlock. Empty list = always unlocked. */
     val parents: List<LessonId> = emptyList(),
-)
-
-data class LessonDefinition(
-    val id: LessonId,
-    val title: String,
-    val category: Category,
-    val parent: LessonId?,
 )
 ```
 
-`Lessons.all` is the master list. Lookup by id with `Lessons.get(id)`.
-`Lessons.unlocked(passedMap)` returns the lessons currently available
-(no parent, or parent already passed).
+`Lessons.all` is every lesson the app teaches, in menu order. Lookup by
+id with `Lessons.get(id)`. `Lessons.unlocked(progress, manualUnlock)`
+returns the ones currently available, and `Lessons.prerequisites(id)`
+everything a lesson builds on, all the way back.
 
 `docs/lessons.md` is the human-facing spec for what each lesson does;
 this file is for how the code is shaped.
 
+## Parked categories
+
+`ACTIVE_CATEGORIES` in `Lesson.kt` is math only for now. The games and
+reading packages still compile, and their definitions are still in the
+registry, but `Lessons.all` leaves them out, so nothing lists, rolls or
+runs them. They still use the single `lesson.<id>.passed` flag and their
+own pass rules. To bring one back:
+
+1. Add its category to `ACTIVE_CATEGORIES`.
+2. Make its ViewModels implement `LessonRunner`, and replace their pass
+   logic with a call to `ProgressStore.record`.
+3. Add those runners to the list in `HomeschoolTeacherApp`, and a branch
+   for each to its `when (current)`.
+4. Migrate `lesson.<id>.passed` in `Storage`, the way `migration.v8` did
+   for math.
+
+## Progress: `LessonProgress` and `ProgressStore`
+
+`shared/.../lesson/LessonProgress.kt` is the whole rule for how a lesson
+is judged: runs of right and wrong answers in, three flags out
+(`tentativelyComplete`, `complete`, `struggling`). The thresholds are
+constants there. It is the same for every lesson, and no ViewModel has a
+rule of its own.
+
+`ProgressStore` holds one per active lesson, as a `StateFlow` for the UI,
+and persists it. A runner calls `ProgressStore.record(id, correct)` once
+per finished problem. That is its only involvement; the coverage grids
+the runners keep decide which problem comes next, nothing more.
+
 ## The orchestrator: `LessonSelector`
 
 `lesson/LessonSelector` is a `ViewModel` and the single source of truth
-for "what is the learner doing right now". It owns three pieces of
-state:
+for "what is the learner doing right now":
 
 - `mode: StateFlow<SelectionMode>` — `Random`, `SingleLesson`, or
   `Progress`.
 - `currentLesson: StateFlow<LessonId>` — the lesson presently on
   screen (irrelevant when `mode == Progress`).
-- `passedMap: StateFlow<Map<LessonId, Boolean>>` — combined from every
-  lesson VM's `passed` flow, so it stays live.
 
-The selector exposes four entry points:
+It is driven through:
 
 - `selectRandom()` — switch to Random rotation; immediately rolls a
   lesson.
@@ -189,28 +216,18 @@ The selector exposes four entry points:
   indefinitely.
 - `selectProgress()` — show the debug screen; activity VMs untouched.
 - `onLessonInstanceCompleted()` — called by each lesson screen when
-  one instance of the lesson finishes (e.g. one math problem solved,
-  one TTT game ended). The selector decrements the per-round counter
-  and either runs another instance of the same lesson or re-rolls.
+  one problem finishes. The selector decrements the per-round counter
+  and either runs another instance of the same lesson or re-rolls. It
+  also re-rolls early when the learner has started to struggle and there
+  is an earlier lesson to go back to.
 
 ### Random-rotation rules
 
-When `mode == Random` and `onLessonInstanceCompleted()` empties the
-counter, the selector picks the next lesson with these rules:
-
-1. **Pool = unlocked lessons.** A lesson with no parent is always in
-   the pool; a lesson with a parent is in the pool only when its parent
-   is in `passedMap` with `true`.
-2. **Exclude the just-completed category** when at least one lesson of
-   a different category is in the pool. (E.g. you never get Math 0
-   right after Math 1.) If filtering would empty the pool, the filter
-   is dropped.
-3. **Weight unpassed lessons 2× over passed lessons.** So lessons you
-   haven't mastered come up about twice as often as ones you have, but
-   passed lessons remain in regular rotation.
-4. **Pick weighted-uniformly.** Once a lesson is chosen, the per-round
-   counter is set to `AppConfig.runsPerRound(def)` (per-lesson override
-   if one exists, else the category default) and the lesson is started.
+`shared/.../lesson/LessonRoulette.kt` picks the next lesson. Its shares
+(80% learning, 15% tentatively complete, 5% complete, and 75% to earlier
+incomplete lessons during a struggle) are constants at the top of the
+file; `docs/lessons.md` § Random / Mixed mode has the full rule. The
+per-round counter is then set to `AppConfig.runsPerRound(def)`.
 
 When `mode == SingleLesson` the per-round counter is `Int.MAX_VALUE`
 and the same lesson runs over and over until the menu picks something
@@ -218,33 +235,16 @@ else.
 
 ### Per-lesson dispatch
 
-Each lesson belongs to a "runner" VM in its feature package. The
-selector calls one of:
-
-```kotlin
-ttt.startLesson(id)            // TicTacToe0 / TicTacToe1
-chess.startLesson(id)          // Chess0 / Chess1 / Chess2 / Chess3
-math.startLesson(id)           // MathPictures, Math0, HorizontalAddition0,
-                               // NumberLineAddition0, CountingAddition1,
-                               // Math1, HorizontalAddition1, MathNumberLine,
-                               // CountingSubtraction0, HorizontalSubtraction0,
-                               // VerticalSubtraction0, NumberLineSubtraction0
-binary.startLesson(id)         // BinaryOps0 / BinaryOps1
-multiplication.startLesson()   // CountingMultiplication0
-multiplicationConstruction.startLesson() // MultiplicationConstruction0
-division.startLesson(id)       // CountingDivision0 / CountingDivision1
-letterSounds.startLesson()     // LetterSounds0
-phonemes.startLesson()         // Phonemes0
-reading.startLesson()          // Reading0
-sightWords.startLesson(id)     // SightWords0 / SightWords1
-rhymingWords.startLesson()     // RhymingWords0
-```
+Every runner ViewModel implements `LessonRunner`: the set of `lessons` it
+runs, and `startLesson(id)`. The selector is handed the list of runners
+and finds the right one by asking; `HomeschoolTeacherApp` picks the screen
+the same way (`in math.lessons -> MathScreen(...)`).
 
 The runner VM stores which lesson is active (where applicable) and
-adjusts its own behaviour (range, AI level, UI variant, etc.). Adding
-a new "level" of an existing category is therefore a) a new
-`LessonId` enum value, b) a `LessonDefinition` entry, c) a new branch
-inside the relevant VM. No glue code changes in the UI layer.
+adjusts its own behaviour (range, UI variant, etc.). Adding a new "level"
+of an existing family is therefore a) a new `LessonId` enum value, b) a
+`LessonDefinition` entry, c) the id in the runner's `lessons` and whatever
+branches it needs. No glue code changes.
 
 ## ViewModel structure
 
@@ -253,11 +253,11 @@ Every lesson runner VM exposes:
 | Flow                                      | Purpose                          |
 | ----------------------------------------- | -------------------------------- |
 | `state: StateFlow<...State>`              | UI state for the active instance |
-| `passed: StateFlow<Boolean>` or `passed(id)` | Sticky "lesson passed" flag   |
-| Per-lesson streak counter(s)              | For the Progress screen          |
+| Coverage grid(s)                          | For the Progress screen          |
 
-The runner is the only place that mutates per-lesson state and the
-only place that writes to `Storage`. Compose screens are pure
+Progress is not among them: it lives in `ProgressStore`. The runner is
+the only place that mutates per-lesson state, and it writes its grids and
+counters to `Storage`. Compose screens are pure
 view-of-state.
 
 ### Lesson "instance completion"
@@ -274,6 +274,12 @@ Each lesson has a notion of one finished instance:
   answer reveals three words — see docs/lessons.md § Show answer
   time).
 
+The three opening addition lessons count the problem out on screen before
+that hold starts, when `MathState.showWorking` says so. `MathViewModel`
+decides it as the answer comes in, before recording it, because it turns
+on where the lesson stood when the question was asked. `MathScreen` owns
+the timing, and the three-minute hint.
+
 The corresponding screen runs a `LaunchedEffect` that, once the hold
 elapses, calls `Tts.stopAll()` and then `onCompleted()` (a callback
 the selector wires up) — so speech from the finished problem never
@@ -286,21 +292,19 @@ leak through.
 All persisted state lives in one `SharedPreferences` file named
 `homeschool_teacher`. Keys are namespaced:
 
-- `lesson.<LessonId>.passed`         — sticky boolean per lesson.
-- `lesson.<LessonId>.manualOverride` — set to match the Progress
-                                        "Passed" switch. When true, the
-                                        VM's auto-evaluation will not
-                                        change the passed flag (the value
-                                        is pinned by hand). Flipping
-                                        "Passed" off clears it so the
-                                        lesson can be earned normally
-                                        again.
+- `lesson.<LessonId>.tentative`      — sticky "tentatively complete".
+- `lesson.<LessonId>.complete`       — sticky "complete".
+- `win_streak.<LessonId>`            — correct answers in a row.
+- `wrong_streak.<LessonId>`          — wrong answers in a row; 2 or more
+                                        is a struggle.
 - `lesson.<LessonId>.manualUnlock`   — Progress-screen "Unlocked" Switch
                                         flips this. When true, the lesson
-                                        is listed as unlocked regardless
-                                        of whether its parents are passed.
-                                        Does not mark the lesson as
-                                        passed.
+                                        is unlocked regardless of its
+                                        parents. Does not mark the lesson
+                                        as complete.
+- `lesson.<LessonId>.passed`,
+  `lesson.<LessonId>.manualOverride` — parked lessons only: the flag the
+                                        four above replaced for math.
 - `win_streak.<key>`                 — THE single streak store. Every
                                         consecutive-correct / non-loss
                                         streak lives here under one
@@ -311,13 +315,11 @@ All persisted state lives in one `SharedPreferences` file named
                                         (`SightWords.<word>.<pos>` is shared
                                         by both Sight Words levels;
                                         `LetterSounds0.run` is the across-
-                                        letters run). Every lesson also
-                                        keeps a `run.<LessonId>`
-                                        consecutive-correct run here — the
-                                        universal fast-path streak (see
-                                        "Universal win-streak pass" below).
+                                        letters run). Parked lessons also
+                                        keep a `run.<LessonId>` here.
                                         Set/save through
-                                        `Storage.loadWinStreak/saveWinStreak`.
+                                        `Storage.loadWinStreak/saveWinStreak`,
+                                        or `loadLessonProgress` for math.
 - `ttt.{player|cpu|draw}Score`       — aggregate scoreboard.
 - `math.streak.<x>.<y>`              — 20×20 addition cell *grid* (a
                                         coverage map, NOT a win streak),
@@ -358,14 +360,16 @@ All persisted state lives in one `SharedPreferences` file named
 - `rhymingwords.{correct|wrong}`     — lifetime counters.
 - `chess.{correct|wrong}`            — lifetime counters (shared across
                                         all chess levels).
-- `migration.v2` … `migration.v5`    — one-shot migration sentinels. `v4`
+- `migration.v2` … `migration.v8`    — one-shot migration sentinels. `v4`
                                         auto-passes Letter Sounds 0 for
                                         users who already reached Phonemes;
                                         `v5` folds every old per-feature
                                         streak key (`ttt.streak.*`,
                                         `chess.streak.*`,
                                         `math.lessonstreak.*`, the reading
-                                        streaks, …) into `win_streak.*`.
+                                        streaks, …) into `win_streak.*`;
+                                        `v8` turns each math lesson's
+                                        `passed` into tentative + complete.
 
 When a runner mutates state, it writes to storage inline (no debouncing
 or batching — SharedPreferences `apply()` is cheap). When a runner is
@@ -376,29 +380,6 @@ process resumes exactly where the previous one left off.
 upgrade: it derives `lesson.*.passed` flags from any older `ttt.level`
 and the math streak grid, and routes the legacy `ttt.nonLossStreak`
 into the right per-lesson slot.
-
-## Universal win-streak pass
-
-Every lesson passes when **either** its original mastery condition is
-met **or** a run of `RUN_TARGET = 8` correct-in-a-row is reached — the
-fast path for a learner who already knows the material and shouldn't
-have to grind every cell/word/letter. The mechanism Tic Tac Toe always
-used (a non-loss streak) is now shared by all categories:
-
-- Each runner VM keeps a `runStreak` (single-lesson VMs) or a
-  `runStreaks: Map<LessonId, Int>` (multi-lesson VMs), loaded from and
-  saved to `win_streak.run.<LessonId>`.
-- It increments on a correct answer and resets to 0 on a wrong answer
-  or "Give up", right before `evaluatePassedFlag(s)`.
-- `evaluatePassedFlag(s)` ORs `runStreak >= RUN_TARGET` into the
-  existing pass check. Math keeps its own `LESSON_STREAK_TARGET = 4`
-  gate as the "other condition"; Letter Sounds, which previously
-  required run **AND** every-letter mastery, now passes on **either**.
-- Games (TTT, Chess) already passed at streak ≥ 8, so they were left
-  unchanged.
-
-A learner can also be passed by hand from the Progress screen (see the
-"Passed" switch below), which pins the flag via `manualOverride`.
 
 ## Config (`AppConfig.kt` + `config.yaml`)
 
@@ -427,14 +408,13 @@ accepted for backwards compatibility.
 `HomeschoolTeacherApp` builds:
 
 - A `ModalNavigationDrawer` whose entries are: **Random / Mixed**, one
-  row per lesson (with ✓ for passed and 🔒 for locked), and
+  row per lesson (with ⭐ for complete, ✓ for tentatively complete and 🔒
+  for locked), and
   **Progress**. The drawer content scrolls vertically — the lesson
   list is taller than most screens.
 - A `TopAppBar` whose title is the current lesson's `title` (or
   "Progress" when in Progress mode).
-- The active screen dispatched off `currentLesson` — one `when`
-  branch per runner (TTT, Chess, Math, Binary, Multiplication,
-  Phonemes, Animals, Sight Words, Rhyming Words).
+- The active screen, dispatched on which runner owns `currentLesson`.
 - Opening the drawer requires holding the hamburger icon for half a
   second (a progress ring fills during the hold); drawer swipe-to-open
   is disabled so kids can't open it accidentally.
@@ -442,37 +422,31 @@ accepted for backwards compatibility.
 Each lesson screen takes its VM plus an `onCompleted: () -> Unit`
 callback that the selector binds to `onLessonInstanceCompleted`.
 
-The Math screen branches its presentation off
-`viewModel.activeLesson`: MathPictures shows emoji groups,
-MathNumberLine draws the tick-marked number line, Math0/Math1 show
-the vertical stack. All answers are single-tap on a numeric grid
-sized to the lesson's max possible sum. The Binary screen uses a
+The Math screen branches its presentation off `viewModel.activeLesson`:
+animals, a number line, or the equation written across or down. Answers
+are single-tap on a numeric grid sized to the lesson's largest answer, or
+typed on a number pad for Level 1 multiplication. The Binary screen uses a
 0/1/Back keypad that auto-submits when all bits are entered.
 
-`ProgressScreen` renders one `LessonSection` per lesson, each with two
-switches on the right (`LabeledSwitch`): **Unlocked** (drives
-`setManualUnlock`; disabled for entry-level lessons that are always
-available) and **Passed** (drives `setPassed`, always enabled). Marking
-Passed pins the flag by hand; clearing it lets the lesson be earned
-normally again. Both toggles round-trip through `LessonSelector`, which
-fans out to the owning runner VM.
+`ProgressScreen` renders one `LessonSection` per lesson in `Lessons.all`,
+each with two switches on the right (`LabeledSwitch`): **Unlocked**
+(drives `setManualUnlock`; disabled for lessons that are always available)
+and **Complete** (drives `ProgressStore.setComplete`). Anything beyond a
+lesson's progress — a coverage grid, lifetime counts — goes in its
+`Details` branch.
 
 ## How to add a new lesson
 
 1. Add a new entry to `LessonId` and to the list in `Lessons`. Set
-   `category` and `parent` correctly.
+   `category` and `parents`, and place it after what it builds on.
 2. Decide which runner owns the lesson (existing VM or a new one).
-   - **Existing runner**: add a branch in `startLesson(id)` and in any
-     behavior that varies (problem range, AI level, UI mode). Track
-     a new `streak` and `passed` flow per lesson where appropriate.
-     Add a `run.<LessonId>` win-streak so the universal 8-in-a-row
-     fast path passes the lesson (increment on correct, reset on wrong
-     / give-up, OR it into `evaluatePassedFlag`).
-   - **New category / new runner**: create a new feature package with
-     `XViewModel`, `XScreen`, and any pure-logic file. Add storage
-     keys to `Storage.kt`. Add a `when` branch in
-     `LessonSelector.startInstance` and in
-     `HomeschoolTeacherApp`'s `when (current)`.
+   - **Existing runner**: add the id to its `lessons`, and a branch to any
+     behavior that varies (problem range, UI mode).
+   - **New runner**: create a feature package with `XViewModel` (a
+     `LessonRunner` that calls `ProgressStore.record` once per finished
+     problem), `XScreen`, and any pure-logic file. Add storage keys to
+     `Storage.kt`. Add it to the runner list and the `when (current)` in
+     `HomeschoolTeacherApp`.
 3. If the new lesson should have its own per-round count, add a key
    to `config.yaml` and `AppConfig`.
 4. Update `docs/lessons.md` with the new spec.

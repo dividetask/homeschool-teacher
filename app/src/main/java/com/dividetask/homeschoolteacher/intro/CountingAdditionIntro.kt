@@ -124,8 +124,9 @@ internal fun CountingAdditionIntro(
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             // Every animal gets an equal slice of the width, shrinking as
-            // the total grows so even 8 + 8 stays on one line.
-            val slot = minOf(52.dp, (maxWidth - gap * 2 - 40.dp) / total)
+            // the total grows so even 8 + 8 stays on one line. The `+` and
+            // `= ?` are sized with the animals and take about 2.2 more.
+            val slot = minOf(52.dp, (maxWidth - gap * 3) / (total + 2.2f))
             val emoji = with(LocalDensity.current) { (slot * 0.78f).toSp() }
             val numeral = with(LocalDensity.current) { (slot * 0.42f).toSp() }
             Row(
@@ -162,6 +163,7 @@ internal fun CountingAdditionIntro(
                             fontSize = emoji,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
+                            softWrap = false,
                         )
                     }
                 }

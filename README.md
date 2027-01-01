@@ -1,15 +1,19 @@
 # Homeschool Teacher
 
-An Android app that teaches basic concepts to young children through
-short, rotating lessons: tic-tac-toe and chess puzzles, addition with
-pictures / number lines / vertical and horizontal equations, binary
-logic (AND / OR / XOR), counting multiplication, phonics, animal
-letter-recognition, sight words, and rhyming words.
+An Android app that teaches basic math to young children through short,
+rotating lessons. It opens with adding animals together, moves on to the
+same sums written down and across, and works up through number lines,
+subtraction, binary logic, multiplication and division.
 
-Progress is tracked per lesson with streak-based mastery criteria;
-passing a lesson unlocks the next one in its chain. A "Random / Mixed"
-mode rotates between unlocked lessons, weighting unfinished ones
-higher. All progress persists on the device.
+Four correct answers in a row tentatively complete a lesson, which unlocks
+the next and makes this one come up less often; eight in a row complete
+it. Two wrong in a row send the learner back to firm up earlier lessons. A
+"Random / Mixed" mode rotates between unlocked lessons on that basis. All
+progress persists on the device.
+
+Games (tic-tac-toe, chess) and reading lessons are in the code but parked
+while the app concentrates on math; see `docs/code.md` § Parked
+categories.
 
 ## Build
 
@@ -30,8 +34,8 @@ Run the unit tests for the lesson-selection logic with:
 
 - `app/` — the Android application (Jetpack Compose UI, ViewModels,
   persistence, text-to-speech).
-- `shared/` — pure-Kotlin logic (lesson registry, random lesson
-  selection, chess engine, tic-tac-toe logic) kept free of Android
+- `shared/` — pure-Kotlin logic (lesson registry, progress rules, random
+  lesson selection, chess engine, tic-tac-toe logic) kept free of Android
   dependencies so it can move to Kotlin Multiplatform for an iOS port.
 - `docs/lessons.md` — the source of truth for how lessons behave:
   variables, screens, rules, and per-lesson definitions.

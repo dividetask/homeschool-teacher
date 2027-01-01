@@ -43,37 +43,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dividetask.homeschoolteacher.binary.BinaryOperationsScreen
 import com.dividetask.homeschoolteacher.binary.BinaryOperationsViewModel
-import com.dividetask.homeschoolteacher.chess.ChessScreen
 import com.dividetask.homeschoolteacher.multiplication.CountingMultiplicationScreen
 import com.dividetask.homeschoolteacher.multiplication.CountingMultiplicationViewModel
 import com.dividetask.homeschoolteacher.multiplication.MultiplicationConstructionScreen
 import com.dividetask.homeschoolteacher.multiplication.MultiplicationConstructionViewModel
-import com.dividetask.homeschoolteacher.chess.ChessViewModel
 import com.dividetask.homeschoolteacher.division.CountingDivisionScreen
 import com.dividetask.homeschoolteacher.division.CountingDivisionViewModel
 import com.dividetask.homeschoolteacher.lesson.LessonId
 import com.dividetask.homeschoolteacher.lesson.LessonSelector
 import com.dividetask.homeschoolteacher.lesson.LessonSelectorFactory
 import com.dividetask.homeschoolteacher.lesson.Lessons
+import com.dividetask.homeschoolteacher.lesson.ProgressStore
 import com.dividetask.homeschoolteacher.lesson.SelectionMode
+import com.dividetask.homeschoolteacher.lesson.of
 import com.dividetask.homeschoolteacher.math.MathScreen
 import com.dividetask.homeschoolteacher.math.MathViewModel
-import com.dividetask.homeschoolteacher.reading.LetterSoundsScreen
-import com.dividetask.homeschoolteacher.reading.LetterSoundsViewModel
-import com.dividetask.homeschoolteacher.reading.PhonemesScreen
-import com.dividetask.homeschoolteacher.reading.PhonemesViewModel
-import com.dividetask.homeschoolteacher.reading.PositionWordsScreen
-import com.dividetask.homeschoolteacher.reading.PositionWordsViewModel
-import com.dividetask.homeschoolteacher.reading.ReadingScreen
-import com.dividetask.homeschoolteacher.reading.ReadingViewModel
-import com.dividetask.homeschoolteacher.reading.RhymingWordsScreen
-import com.dividetask.homeschoolteacher.reading.RhymingWordsViewModel
-import com.dividetask.homeschoolteacher.reading.SightWordsScreen
-import com.dividetask.homeschoolteacher.reading.SightWordsViewModel
-import com.dividetask.homeschoolteacher.tictactoe.GameScreen
-import com.dividetask.homeschoolteacher.tictactoe.GameViewModel
-import com.dividetask.homeschoolteacher.tictactoe.TttPuzzleScreen
-import com.dividetask.homeschoolteacher.tictactoe.TttPuzzleViewModel
 import com.dividetask.homeschoolteacher.intro.LessonIntros
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -81,22 +65,15 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeschoolTeacherApp() {
-    val game: GameViewModel = viewModel()
-    val tttPuzzle: TttPuzzleViewModel = viewModel()
-    val chess: ChessViewModel = viewModel()
     val math: MathViewModel = viewModel()
     val binary: BinaryOperationsViewModel = viewModel()
     val multiplication: CountingMultiplicationViewModel = viewModel()
     val multiplicationConstruction: MultiplicationConstructionViewModel = viewModel()
     val division: CountingDivisionViewModel = viewModel()
-    val letterSounds: LetterSoundsViewModel = viewModel()
-    val phonemes: PhonemesViewModel = viewModel()
-    val reading: ReadingViewModel = viewModel()
-    val sightWords: SightWordsViewModel = viewModel()
-    val rhymingWords: RhymingWordsViewModel = viewModel()
-    val positionWords: PositionWordsViewModel = viewModel()
     val selector: LessonSelector = viewModel(
-        factory = LessonSelectorFactory(game, tttPuzzle, chess, math, binary, multiplication, multiplicationConstruction, division, letterSounds, phonemes, reading, sightWords, rhymingWords, positionWords),
+        factory = LessonSelectorFactory(
+            listOf(math, binary, multiplication, multiplicationConstruction, division),
+        ),
     )
 
     val mode by selector.mode.collectAsStateWithLifecycle()
@@ -104,7 +81,7 @@ fun HomeschoolTeacherApp() {
     val intro by selector.intro.collectAsStateWithLifecycle()
     // Held in a local so the null check below narrows the type.
     val playing: LessonId? = intro
-    val passed by selector.passedMap.collectAsStateWithLifecycle()
+    val progress by ProgressStore.progress.collectAsStateWithLifecycle()
     val manualUnlock by selector.manualUnlockMap.collectAsStateWithLifecycle()
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -148,12 +125,16 @@ fun HomeschoolTeacherApp() {
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
                     )
                     Lessons.all.forEach { def ->
-                        val isUnlocked = manualUnlock[def.id] == true ||
-                            def.parents.all { passed[it] == true }
-                        val passedLabel = if (passed[def.id] == true) "  ✓" else ""
-                        val lockedLabel = if (isUnlocked) "" else "  🔒"
+                        val isUnlocked = Lessons.isUnlocked(def.id, progress, manualUnlock)
+                        val status = progress.of(def.id)
+                        val mark = when {
+                            status.complete -> "  ⭐"
+                            status.tentativelyComplete -> "  ✓"
+                            isUnlocked -> ""
+                            else -> "  🔒"
+                        }
                         NavigationDrawerItem(
-                            label = { Text(def.title + passedLabel + lockedLabel) },
+                            label = { Text(def.title + mark) },
                             selected = mode == SelectionMode.SingleLesson && current == def.id,
                             onClick = {
                                 if (isUnlocked) {
@@ -208,24 +189,15 @@ fun HomeschoolTeacherApp() {
             Column(modifier = Modifier.padding(padding).fillMaxSize()) {
                 if (mode == SelectionMode.Progress) {
                     ProgressScreen(
-                        game = game,
-                        tttPuzzle = tttPuzzle,
                         math = math,
                         binary = binary,
                         multiplication = multiplication,
                         multiplicationConstruction = multiplicationConstruction,
                         division = division,
-                        letterSounds = letterSounds,
-                        phonemes = phonemes,
-                        reading = reading,
-                        sightWords = sightWords,
-                        rhymingWords = rhymingWords,
-                        positionWords = positionWords,
-                        chess = chess,
-                        passedMap = passed,
+                        progress = progress,
                         manualUnlockMap = manualUnlock,
-                        onToggleManualUnlock = { id, value -> selector.setManualUnlock(id, value) },
-                        onSetPassed = { id, value -> selector.setPassed(id, value) },
+                        onToggleManualUnlock = selector::setManualUnlock,
+                        onSetComplete = ProgressStore::setComplete,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else if (playing != null) {
@@ -238,112 +210,17 @@ fun HomeschoolTeacherApp() {
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
+                    val onCompleted = selector::onLessonInstanceCompleted
                     when (current) {
-                        LessonId.TicTacToe0,
-                        LessonId.TicTacToe1,
-                        LessonId.TicTacToe2 -> GameScreen(
-                            viewModel = game,
-                            onCompleted = selector::onLessonInstanceCompleted,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        LessonId.TicTacToeWinBlock -> TttPuzzleScreen(
-                            viewModel = tttPuzzle,
-                            onCompleted = selector::onLessonInstanceCompleted,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        LessonId.Chess0,
-                        LessonId.Chess1,
-                        LessonId.Chess2,
-                        LessonId.Chess3 -> ChessScreen(
-                            viewModel = chess,
-                            onCompleted = selector::onLessonInstanceCompleted,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        LessonId.MathPictures,
-                        LessonId.Math0,
-                        LessonId.HorizontalAddition0,
-                        LessonId.NumberLineAddition0,
-                        LessonId.CountingAddition1,
-                        LessonId.Math1,
-                        LessonId.HorizontalAddition1,
-                        LessonId.MathNumberLine,
-                        LessonId.CountingSubtraction0,
-                        LessonId.HorizontalSubtraction0,
-                        LessonId.VerticalSubtraction0,
-                        LessonId.NumberLineSubtraction0,
-                        LessonId.CountingSubtraction1,
-                        LessonId.HorizontalMultiplication0,
-                        LessonId.VerticalMultiplication0,
-                        LessonId.NumberLineMultiplication0,
-                        LessonId.HorizontalMultiplication1,
-                        LessonId.VerticalMultiplication1,
-                        LessonId.NumberLineMultiplication1,
-                        LessonId.HorizontalDivision0,
-                        LessonId.VerticalDivision0,
-                        LessonId.NumberLineDivision0,
-                        LessonId.HorizontalDivision1,
-                        LessonId.VerticalDivision1,
-                        LessonId.NumberLineDivision1 -> MathScreen(
-                            viewModel = math,
-                            onCompleted = selector::onLessonInstanceCompleted,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        LessonId.BinaryOps0,
-                        LessonId.BinaryOps1 -> BinaryOperationsScreen(
-                            viewModel = binary,
-                            onCompleted = selector::onLessonInstanceCompleted,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        LessonId.CountingMultiplication0 -> CountingMultiplicationScreen(
-                            viewModel = multiplication,
-                            onCompleted = selector::onLessonInstanceCompleted,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        LessonId.MultiplicationConstruction0 -> MultiplicationConstructionScreen(
-                            viewModel = multiplicationConstruction,
-                            onCompleted = selector::onLessonInstanceCompleted,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        LessonId.CountingDivision0,
-                        LessonId.CountingDivision1 -> CountingDivisionScreen(
-                            viewModel = division,
-                            onCompleted = selector::onLessonInstanceCompleted,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        LessonId.LetterSounds0 -> LetterSoundsScreen(
-                            viewModel = letterSounds,
-                            onCompleted = selector::onLessonInstanceCompleted,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        LessonId.Phonemes0 -> PhonemesScreen(
-                            viewModel = phonemes,
-                            onCompleted = selector::onLessonInstanceCompleted,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        LessonId.Reading0 -> ReadingScreen(
-                            viewModel = reading,
-                            onCompleted = selector::onLessonInstanceCompleted,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        LessonId.SightWords0,
-                        LessonId.SightWords1 -> SightWordsScreen(
-                            viewModel = sightWords,
-                            onCompleted = selector::onLessonInstanceCompleted,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        LessonId.RhymingWords0,
-                        LessonId.RhymingWords1 -> RhymingWordsScreen(
-                            viewModel = rhymingWords,
-                            onCompleted = selector::onLessonInstanceCompleted,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        LessonId.PositionWords0,
-                        LessonId.PositionWords1,
-                        LessonId.PositionWords2 -> PositionWordsScreen(
-                            viewModel = positionWords,
-                            onCompleted = selector::onLessonInstanceCompleted,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        in math.lessons -> MathScreen(math, onCompleted)
+                        in binary.lessons -> BinaryOperationsScreen(binary, onCompleted)
+                        in multiplication.lessons ->
+                            CountingMultiplicationScreen(multiplication, onCompleted)
+                        in multiplicationConstruction.lessons ->
+                            MultiplicationConstructionScreen(multiplicationConstruction, onCompleted)
+                        in division.lessons -> CountingDivisionScreen(division, onCompleted)
+                        // No runner: a parked lesson, which the selector never picks.
+                        else -> Unit
                     }
                 }
             }

@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import com.dividetask.homeschoolteacher.Storage
 import com.dividetask.homeschoolteacher.division.divisionCells
 import com.dividetask.homeschoolteacher.lesson.LessonId
+import com.dividetask.homeschoolteacher.lesson.LessonRunner
+import com.dividetask.homeschoolteacher.lesson.ProgressStore
 import com.dividetask.homeschoolteacher.practice.GridOperation
 import com.dividetask.homeschoolteacher.practice.PracticeGrid
 import com.dividetask.homeschoolteacher.reading.Animal
@@ -43,15 +45,11 @@ data class MathState(
     val problem: MathProblem,
     val feedback: MathFeedback = MathFeedback.None,
     val selected: Int? = null,
+    /** Once answered: whether to count the problem out before moving on. */
+    val showWorking: Boolean = false,
     val correctCount: Int = 0,
     val wrongCount: Int = 0,
 )
-
-/** Threshold for the per-lesson consecutive-correct streak gate. */
-private const val LESSON_STREAK_TARGET = 4
-
-/** A run of this many correct in a row passes any lesson outright. */
-private const val RUN_TARGET = 8
 
 /**
  * Ceiling on the product across the whole Multiplication Level 1 tier —
@@ -133,6 +131,16 @@ internal fun divisionLevel(id: LessonId): Int = when (id) {
     else -> 0
 }
 
+/**
+ * The lessons that count a problem out on screen once it is answered: a
+ * number lands beside each animal, or each raised finger, in turn.
+ */
+private val COUNTED_OUT = setOf(
+    LessonId.MathPictures,
+    LessonId.Math0,
+    LessonId.HorizontalAddition0,
+)
+
 /** The grid policy's name for a [MathOperator]. */
 private fun gridOperation(op: MathOperator): GridOperation = when (op) {
     MathOperator.Plus -> GridOperation.Add
@@ -187,8 +195,8 @@ internal fun lessonRange(id: LessonId): IntRange = when (id) {
  * - **Multiplication** takes both operands from the range and drops any
  *   pair whose product passes [MAX_PRODUCT_L1].
  *
- * Both the pass check and the problem picker ask here, so a lesson is
- * graded on exactly the cells it can be shown.
+ * The problem picker asks here, so these are exactly the cells a lesson
+ * can show.
  */
 private fun lessonCells(id: LessonId): List<Pair<Int, Int>> {
     val range = lessonRange(id)
@@ -210,7 +218,9 @@ private fun isPictureLesson(id: LessonId): Boolean = when (id) {
     else -> false
 }
 
-class MathViewModel : ViewModel() {
+class MathViewModel : ViewModel(), LessonRunner {
+
+    override val lessons: Set<LessonId> get() = SUPPORTED_LESSONS
 
     // Addition cell grid (existing math.streak). Cell value tracks the
     // count of correct answers for (left, right). Shared across every
@@ -245,23 +255,6 @@ class MathViewModel : ViewModel() {
     /** Division-equation coverage, indexed `[level][dividend][divisor]`. */
     val divisionGrid: StateFlow<List<List<List<Int>>>> = _divisionGridFlow.asStateFlow()
 
-    private val passedFlow: MutableMap<LessonId, MutableStateFlow<Boolean>> =
-        SUPPORTED_LESSONS.associateWith {
-            MutableStateFlow(Storage.loadLessonPassed(it))
-        }.toMutableMap()
-
-    private val manualOverride: MutableMap<LessonId, Boolean> =
-        SUPPORTED_LESSONS.associateWith { Storage.loadLessonManualOverride(it) }
-            .toMutableMap()
-
-    // Per-lesson consecutive-correct streak. Increments on a correct
-    // answer in that lesson; resets on a wrong answer or Give up.
-    // Independent of the cell grids — passing requires both.
-    private val lessonStreaks: MutableMap<LessonId, MutableStateFlow<Int>> =
-        SUPPORTED_LESSONS.associateWith {
-            MutableStateFlow(Storage.loadWinStreak(it.name))
-        }.toMutableMap()
-
     private val _activeLesson = MutableStateFlow(LessonId.MathPictures)
     val activeLesson: StateFlow<LessonId> = _activeLesson.asStateFlow()
 
@@ -269,7 +262,6 @@ class MathViewModel : ViewModel() {
     val state: StateFlow<MathState>
 
     init {
-        evaluatePassedFlags()
         val (correct, wrong) = Storage.loadMathCounts()
         _state = MutableStateFlow(
             MathState(
@@ -281,19 +273,7 @@ class MathViewModel : ViewModel() {
         state = _state.asStateFlow()
     }
 
-    fun passed(id: LessonId): StateFlow<Boolean> = passedFlow.getValue(id).asStateFlow()
-
-    fun lessonStreak(id: LessonId): StateFlow<Int> = lessonStreaks.getValue(id).asStateFlow()
-
-    fun setPassed(id: LessonId, value: Boolean) {
-        if (id !in SUPPORTED_LESSONS) return
-        passedFlow.getValue(id).value = value
-        manualOverride[id] = value
-        Storage.saveLessonPassed(id, value)
-        Storage.saveLessonManualOverride(id, value)
-    }
-
-    fun startLesson(id: LessonId) {
+    override fun startLesson(id: LessonId) {
         require(id in SUPPORTED_LESSONS) { "MathViewModel does not run $id" }
         _activeLesson.value = id
         nextProblem()
@@ -315,17 +295,17 @@ class MathViewModel : ViewModel() {
             grid[problem.left][problem.right])
         refreshGridSnapshot(lesson)
 
-        // Per-lesson consecutive-correct streak.
-        val lessonStreakFlow = lessonStreaks.getValue(lesson)
-        lessonStreakFlow.value = if (correct) lessonStreakFlow.value + 1 else 0
-        Storage.saveWinStreak(lesson.name, lessonStreakFlow.value)
-
-        evaluatePassedFlags()
+        // Judged on where the lesson stood when the question was asked, so
+        // the answer that tentatively completes it is still counted out.
+        val showWorking = lesson in COUNTED_OUT &&
+            (!correct || !ProgressStore.of(lesson).tentativelyComplete)
+        ProgressStore.record(lesson, correct)
 
         _state.update {
             it.copy(
                 feedback = if (correct) MathFeedback.Correct else MathFeedback.Wrong,
                 selected = choice,
+                showWorking = showWorking,
                 correctCount = it.correctCount + if (correct) 1 else 0,
                 wrongCount = it.wrongCount + if (correct) 0 else 1,
             )
@@ -335,8 +315,7 @@ class MathViewModel : ViewModel() {
 
     fun giveUp() {
         val current = _state.value
-        if (current.feedback == MathFeedback.Correct ||
-            current.feedback == MathFeedback.Revealed) return
+        if (current.feedback != MathFeedback.None) return
         val problem = current.problem
         val lesson = _activeLesson.value
         val grid = gridFor(lesson)
@@ -344,15 +323,13 @@ class MathViewModel : ViewModel() {
         saveCellStreak(lesson, problem.left, problem.right, 0)
         refreshGridSnapshot(lesson)
 
-        // Giving up resets the lesson's consecutive-correct streak too.
-        val lessonStreakFlow = lessonStreaks.getValue(lesson)
-        lessonStreakFlow.value = 0
-        Storage.saveWinStreak(lesson.name, 0)
+        ProgressStore.record(lesson, correct = false)
 
         _state.update {
             it.copy(
                 feedback = MathFeedback.Revealed,
                 selected = problem.answer,
+                showWorking = lesson in COUNTED_OUT,
                 wrongCount = it.wrongCount + 1,
             )
         }
@@ -365,33 +342,8 @@ class MathViewModel : ViewModel() {
                 problem = chooseProblem(previous = it.problem, lesson = _activeLesson.value),
                 feedback = MathFeedback.None,
                 selected = null,
+                showWorking = false,
             )
-        }
-    }
-
-    /**
-     * A lesson passes when EITHER the consecutive-correct streak reaches
-     * [RUN_TARGET] (8 in a row — the fast path for a learner who already
-     * knows it), OR the full condition is met: cell coverage in the
-     * lesson's range AND the streak reaching [LESSON_STREAK_TARGET].
-     */
-    private fun evaluatePassedFlags() {
-        SUPPORTED_LESSONS.forEach { id ->
-            if (manualOverride[id] == true) return@forEach
-            val operator = lessonOperator(id)
-            val grid = gridFor(id)
-            val cells = lessonCells(id)
-            val cellsCovered = PracticeGrid.covered(cells, gridOperation(operator)) { a, b ->
-                grid[a][b]
-            }
-            val streak = lessonStreaks.getValue(id).value
-            val shouldPass = streak >= RUN_TARGET ||
-                (cellsCovered && streak >= LESSON_STREAK_TARGET)
-            val flow = passedFlow.getValue(id)
-            if (shouldPass && !flow.value) {
-                flow.value = true
-                Storage.saveLessonPassed(id, true)
-            }
         }
     }
 
