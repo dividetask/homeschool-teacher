@@ -77,7 +77,7 @@ Unlock conditions reference these in the form
 
 **Passed**, in an unlock condition, means **tentatively complete**. So this
 is shorthand for "every lesson in the named Subject at the named
-Difficulty is at least tentatively complete." For example, the four
+Difficulty is at least tentatively complete." For example, the three
 Addition Level 1 variants all sit at Math Subject = *Addition*,
 Difficulty = 1; once each of them is tentatively complete, "All Addition
 Difficulty 1 passed" holds and the next tier unlocks.
@@ -276,6 +276,38 @@ number line is a counting aid, not the answer input).
 **Answer surface:** the single-tap grid (Level 0) or the Number Pad
 (Level 1 multiplication), as specified per lesson.
 
+### Marked Number Line Screen
+Used by the two Number Line Addition lessons. A number line with the
+addition below it, written across (Horizontal) or stacked (Vertical). The
+learner works it out **on the line before the answer buttons unlock**:
+
+1. Tap the **first number** on the line, which puts a dot there. Nothing
+   else can be marked first.
+2. Tap where the answer is, for a second dot. Nothing at or before the first
+   number can be marked. This dot can be moved, and it is not checked: a
+   wrong one still unlocks the buttons.
+3. Pick the answer. That is what is right or wrong.
+
+The buttons are faded until step 3. **Give up** works at any point.
+
+- The line runs **0 to 20** for every problem. Where that fits with room to
+  tap, as on a tablet, all of it shows. Otherwise it scrolls: it starts at 0
+  with ten numbers in view, and once the first number is marked that slides
+  to the left edge, so that the answer is in view too.
+- **Worked through after every answer** — right, wrong or given up, and
+  whatever the lesson's progress. The first number is circled, then the line
+  hops to the next number in a half circle, and on, one hop every half
+  second, each with its count above it: for `4 + 3`, 4 is circled and hops
+  1, 2, 3 land on 5, 6, 7.
+- **Hint.** After three minutes without an answer the first number flashes
+  on the line for one minute, and again every three minutes, on the same
+  clock as the counting hands. The screen is kept awake the same way.
+
+On a phone too small for all of it the screen scrolls, and returns to the
+top for each problem and when it is worked through.
+
+**Answer surface:** single-tap grid (0..18).
+
 ### Tic Tac Toe Board Screen
 Standard 3×3 board. A **large X or O sits above the board, at the left of
 the score row**, showing which mark the learner is playing this game. The
@@ -378,18 +410,6 @@ pen: "4 zebras in every pen. 12 divided by 3 equals 4."
 
 The example is drawn from the level's own problems, and never has one
 pen or one animal per pen: a share-out has to share.
-
-### Number Line Addition Intro
-
-The worked example that opens the number line addition lessons. A dot
-lands on the **first operand** — you start from what you already have
-rather than counting up from zero — and then hops one place at a time,
-an arc drawn over each hop and left on screen so the whole journey
-stays visible, counting aloud as it lands. Where it stops is the answer,
-and the numbers it passed through stay marked.
-
-The line runs from 0 to one past the answer, so the last hop is never at
-the very edge.
 
 ### Letter Sound Clip Screen
 A large tappable speaker button in the centre of the screen. On each new
@@ -558,7 +578,7 @@ from `0` to `max`. One shared surface behind every math lesson that taps
 its answer — the equation screens, Counting Multiplication and Counting
 Division alike — so the button size and colours never differ between
 them. Column count scales with `max` so the grid stays comfortable on a
-phone (5 columns through `max = 18`, 7 columns above that). Tapping a
+phone (5 columns through `max = 16`, 7 columns above that). Tapping a
 button submits that value as the answer.
 
 ### A–Z Keypad
@@ -690,6 +710,9 @@ for multiplication and `Z ÷ X = Y` for division. In both cases the
 forward operation takes `X` and `Y` from the range and lets `Z` fall
 out; the backward one takes `X` and the **answer** `Y` from the range
 and derives the `Z` it starts from.
+
+The two **Number Line Addition** lessons are the exception: both operands run
+`2..9`. Hopping on by nothing or by one is no work for a number line.
 
 Three constraints fall out of the ranges rather than being stated per
 lesson:
@@ -924,11 +947,11 @@ Game and Reading lessons are parked (see Categories).
 | 2        | Counting Addition — Level 0          | Math     | —                                 |
 | 2        | Vertical Addition — Level 0         | Math     | Counting Addition 0 passed        |
 | 2        | Horizontal Addition — Level 0       | Math     | Counting Addition 0 passed        |
-| 2        | Number Line Addition — Level 0      | Math     | Vertical + Horizontal Addition 0 passed |
-| 2        | Number Line Addition — Level 1      | Math     | Number Line Addition 0 passed     |
-| 2        | Counting Addition — Level 1          | Math     | All Addition Diff 0 + Number Line Addition 1 |
-| 2        | Horizontal Addition — Level 1       | Math     | All Addition Diff 0 + Number Line Addition 1 |
-| 2        | Vertical Addition — Level 1         | Math     | All Addition Diff 0 + Number Line Addition 1 |
+| 2        | Number Line Addition — Horizontal   | Math     | Vertical + Horizontal Addition 0 passed |
+| 2        | Number Line Addition — Vertical     | Math     | Vertical + Horizontal Addition 0 passed |
+| 2        | Counting Addition — Level 1          | Math     | All Addition Diff 0 passed        |
+| 2        | Horizontal Addition — Level 1       | Math     | All Addition Diff 0 passed        |
+| 2        | Vertical Addition — Level 1         | Math     | All Addition Diff 0 passed        |
 | 8        | Binary — Level 0                    | Math     | All Addition Difficulty 0 passed  |
 | 8        | Binary — Level 1                    | Math     | All Addition Diff 0 + Binary 0    |
 | 7        | Counting Subtraction — Level 0      | Math     | All Addition Difficulty 1 passed  |
@@ -1128,19 +1151,20 @@ Game and Reading lessons are parked (see Categories).
 - **Hint:** counting hands (see Rules § Counting hands)
 - **After an answer:** counted out on the hands (see Rules § Counting out)
 
-### Number Line Addition — Level 0
+### Number Line Addition — Horizontal / Vertical
 - **Game UID:** 2
 - **Subject:** Addition
 - **Difficulty:** 0
 - **Category:** Math
 - **Runs per round:** 4
 - **Unlock conditions:** Vertical Addition — Level 0 and
-  Horizontal Addition — Level 0 passed.
-- **Screen:** Number Line Equation Screen (addition operator)
-- **Variables:** `addition_grid`, `win_streak[2][0]`
-- **Random variables:** the standard range for this family and
-  Difficulty (see Rules § Standard operand ranges)
+  Horizontal Addition — Level 0 passed. The two open together.
+- **Screen:** Marked Number Line Screen, the addition written across or down
+- **Variables:** `addition_grid`, plus each lesson's own `win_streak`
+- **Random variables:** `op1, op2 ∈ 2..9`
 - **Problem selection:** standard math-grid selection
+- **Hint:** the first number flashes on the line
+- **After an answer:** always worked through on the line
 
 ### Counting Addition — Level 1
 - **Game UID:** 2
@@ -1148,8 +1172,7 @@ Game and Reading lessons are parked (see Categories).
 - **Difficulty:** 1
 - **Category:** Math
 - **Runs per round:** 4
-- **Unlock conditions:** All Addition Difficulty 0 passed and Number
-  Line Addition 1 passed.
+- **Unlock conditions:** All Addition Difficulty 0 passed.
 - **Screen:** Counting Equation Screen (addition operator)
 - **Variables:** `addition_grid`, `win_streak[Counting Addition 1]`
 - **Random variables:** the standard range for this family and
@@ -1162,7 +1185,7 @@ Game and Reading lessons are parked (see Categories).
 - **Difficulty:** 1
 - **Category:** Math
 - **Runs per round:** 4
-- **Unlock conditions:** All Addition Difficulty 0 passed and Number Line Addition 1 passed.
+- **Unlock conditions:** All Addition Difficulty 0 passed.
 - **Screen:** Horizontal Equation Screen (addition operator)
 - **Variables:** `addition_grid`, `win_streak[2][1]`
 - **Random variables:** the standard range for this family and
@@ -1175,21 +1198,8 @@ Game and Reading lessons are parked (see Categories).
 - **Difficulty:** 1
 - **Category:** Math
 - **Runs per round:** 4
-- **Unlock conditions:** All Addition Difficulty 0 passed and Number Line Addition 1 passed.
+- **Unlock conditions:** All Addition Difficulty 0 passed.
 - **Screen:** Vertical Equation Screen (addition operator)
-- **Variables:** `addition_grid`, `win_streak[2][1]`
-- **Random variables:** the standard range for this family and
-  Difficulty (see Rules § Standard operand ranges)
-- **Problem selection:** standard math-grid selection
-
-### Number Line Addition — Level 1
-- **Game UID:** 2
-- **Subject:** Addition
-- **Difficulty:** 1
-- **Category:** Math
-- **Runs per round:** 4
-- **Unlock conditions:** Number Line Addition 0 passed.
-- **Screen:** Number Line Equation Screen (addition operator)
 - **Variables:** `addition_grid`, `win_streak[2][1]`
 - **Random variables:** the standard range for this family and
   Difficulty (see Rules § Standard operand ranges)
@@ -1705,8 +1715,8 @@ can be:
 - **Single parent** — the named lesson is passed.
 - **All-of** — every named lesson is passed. Used for the cross-screen
   Addition / Subtraction tiers; spelled either as "All &lt;Subject&gt;
-  Difficulty N passed" (e.g. all four Counting/Horizontal/Vertical/
-  Number Line variants of Addition at Difficulty 0) or, equivalently,
+  Difficulty N passed" (e.g. every Counting/Horizontal/Vertical/
+  Number Line lesson of Addition at Difficulty 0) or, equivalently,
   as the lesson-by-lesson list.
 
 **Passed** here means tentatively complete. A lesson that is itself

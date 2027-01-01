@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.sp
  * @param answered whether the problem has been answered (or revealed), at
  *   which point the correct button turns green, the learner's wrong pick
  *   red, and the rest fade.
+ * @param locked something else has to be done first: the buttons are faded
+ *   and don't respond.
  */
 @Composable
 fun NumericGrid(
@@ -39,6 +41,7 @@ fun NumericGrid(
     inputEnabled: Boolean,
     onChoose: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    locked: Boolean = false,
 ) {
     val cols = columnsFor(maxAnswer)
     Column(
@@ -52,14 +55,14 @@ fun NumericGrid(
             ) {
                 row.forEach { choice ->
                     val container = when {
-                        !answered -> MaterialTheme.colorScheme.primary
-                        choice == correct -> Color(0xFF22C55E)
-                        choice == selected -> Color(0xFFEF4444)
+                        !answered && !locked -> MaterialTheme.colorScheme.primary
+                        answered && choice == correct -> Color(0xFF22C55E)
+                        answered && choice == selected -> Color(0xFFEF4444)
                         else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
                     }
                     Button(
                         onClick = { onChoose(choice) },
-                        enabled = inputEnabled && !answered,
+                        enabled = inputEnabled && !answered && !locked,
                         shape = RoundedCornerShape(14.dp),
                         contentPadding = PaddingValues(2.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -90,4 +93,4 @@ fun NumericGrid(
  * small, 7 once there are enough of them that 5 columns would run off
  * the bottom of a phone.
  */
-private fun columnsFor(maxAnswer: Int): Int = if (maxAnswer <= 18) 5 else 7
+private fun columnsFor(maxAnswer: Int): Int = if (maxAnswer <= 16) 5 else 7

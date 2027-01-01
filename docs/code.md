@@ -68,7 +68,10 @@ homeschoolteacher/
 │   ├── MathScreen.kt        The screen, and the timing of hints and
 │   │                        counting out.
 │   ├── PictureProblem.kt    Two groups of animals, numbered as counted.
-│   └── CountingHands.kt     A drawn hand raising 0..4 fingers.
+│   ├── CountingHands.kt     A drawn hand raising 0..4 fingers.
+│   └── MarkedNumberLine.kt  A line to mark before answering, then hop
+│                            along. Which marks count is the ViewModel's
+│                            call (`onMark`).
 ├── practice/QuestionGrids.kt
 │                            Runs of right answers per question, shared
 │                            by every lesson that asks it.
@@ -76,7 +79,6 @@ homeschoolteacher/
 │   ├── LessonIntro.kt       Which lessons have one; shared operand roll.
 │   ├── IntroPieces.kt       Counted animal, group box, sizing.
 │   ├── CountingAdditionIntro.kt
-│   ├── NumberLineAdditionIntro.kt
 │   ├── CountingMultiplicationIntro.kt
 │   ├── MultiplicationConstructionIntro.kt
 │   └── CountingDivisionIntro.kt
@@ -141,8 +143,9 @@ Every learning unit in the app is a **lesson**. Lessons are listed in
 enum class LessonId {
     TicTacToe0, TicTacToe1, TicTacToe2,
     Chess0, Chess1, Chess2, Chess3,
-    MathPictures, Math0, HorizontalAddition0, NumberLineAddition0,
-    CountingAddition1, Math1, HorizontalAddition1, MathNumberLine,
+    MathPictures, Math0, HorizontalAddition0,
+    NumberLineHorizontal, NumberLineVertical,
+    CountingAddition1, Math1, HorizontalAddition1,
     BinaryOps0, BinaryOps1,
     CountingDivision0, CountingDivision1,
     CountingSubtraction0, HorizontalSubtraction0,

@@ -93,7 +93,7 @@ fun ProgressScreen(
                         "is addition (rows = left, columns = right), shared by " +
                         "every addition lesson." + GRID_NOTE,
                 )
-                MathStreakGrid(additionGrid, rows = 8, cols = 8)
+                MathStreakGrid(additionGrid, rows = 9, cols = 9)
             }
             LessonId.CountingSubtraction0 -> {
                 Note(

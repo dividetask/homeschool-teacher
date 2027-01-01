@@ -16,7 +16,7 @@ class LessonRouletteTest {
     private val counting = LessonId.MathPictures
     private val vertical = LessonId.Math0
     private val horizontal = LessonId.HorizontalAddition0
-    private val numberLine = LessonId.NumberLineAddition0
+    private val numberLine = LessonId.NumberLineHorizontal
 
     /** Share of draws each lesson takes, with no memory of the last one. */
     private fun shares(

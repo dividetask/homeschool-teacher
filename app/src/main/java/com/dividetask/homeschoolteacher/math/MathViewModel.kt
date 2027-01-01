@@ -43,15 +43,31 @@ data class MathProblem(
 
 enum class MathFeedback { None, Correct, Wrong, Revealed }
 
+/**
+ * What the learner has marked on the number line, in the lessons where that
+ * comes before answering: the first number, then where they end up.
+ */
+data class LineMarks(
+    /** The first number has been marked. */
+    val start: Boolean = false,
+    /** Their answer on the line, right or wrong. */
+    val end: Int? = null,
+)
+
 data class MathState(
     val problem: MathProblem,
     val feedback: MathFeedback = MathFeedback.None,
     val selected: Int? = null,
+    /** Null in lessons with no number line to mark. */
+    val marks: LineMarks? = null,
     /** Once answered: whether to count the problem out before moving on. */
     val showWorking: Boolean = false,
     val correctCount: Int = 0,
     val wrongCount: Int = 0,
-)
+) {
+    /** The line still has to be marked before the problem can be answered. */
+    val answerLocked: Boolean get() = marks != null && marks.end == null
+}
 
 /**
  * Ceiling on the product across the whole Multiplication Level 1 tier —
@@ -71,12 +87,12 @@ private val SUPPORTED_LESSONS = setOf(
     LessonId.MathPictures,
     LessonId.Math0,
     LessonId.HorizontalAddition0,
-    LessonId.NumberLineAddition0,
+    LessonId.NumberLineHorizontal,
+    LessonId.NumberLineVertical,
     // Addition L1
     LessonId.CountingAddition1,
     LessonId.Math1,
     LessonId.HorizontalAddition1,
-    LessonId.MathNumberLine,
     // Subtraction L0
     LessonId.CountingSubtraction0,
     LessonId.HorizontalSubtraction0,
@@ -143,6 +159,12 @@ private val COUNTED_OUT = setOf(
     LessonId.HorizontalAddition0,
 )
 
+/** The lessons where the learner marks a number line before answering. */
+internal val MARKED_LINE_LESSONS = setOf(
+    LessonId.NumberLineHorizontal,
+    LessonId.NumberLineVertical,
+)
+
 /** The grid policy's name for a [MathOperator]. */
 private fun gridOperation(op: MathOperator): GridOperation = when (op) {
     MathOperator.Plus -> GridOperation.Add
@@ -161,7 +183,6 @@ internal fun lessonRange(id: LessonId): IntRange = when (id) {
     LessonId.MathPictures,
     LessonId.Math0,
     LessonId.HorizontalAddition0,
-    LessonId.NumberLineAddition0,
     LessonId.CountingSubtraction0,
     LessonId.HorizontalSubtraction0,
     LessonId.VerticalSubtraction0,
@@ -172,11 +193,14 @@ internal fun lessonRange(id: LessonId): IntRange = when (id) {
     LessonId.CountingAddition1,
     LessonId.Math1,
     LessonId.HorizontalAddition1,
-    LessonId.MathNumberLine,
     LessonId.CountingSubtraction1,
     LessonId.HorizontalMultiplication1,
     LessonId.VerticalMultiplication1,
     LessonId.NumberLineMultiplication1 -> 0..8
+    // The one pair off the standard ranges: hopping on by nothing or by one
+    // is no work for a number line.
+    LessonId.NumberLineHorizontal,
+    LessonId.NumberLineVertical -> 2..9
     else -> 0..4
 }
 
@@ -250,9 +274,28 @@ class MathViewModel : ViewModel(), LessonRunner {
 
     override fun questionsLeft(id: LessonId): Int = gridFor(id).left(lessonCells(id))
 
+    /**
+     * The learner tapped [n] on the number line. The first mark has to be
+     * on the first number, and the second somewhere past it; any other tap
+     * does nothing. The second can be moved until the problem is answered,
+     * and is not checked: it is the answer they pick that counts.
+     */
+    fun onMark(n: Int) {
+        val current = _state.value
+        val marks = current.marks ?: return
+        if (current.feedback != MathFeedback.None) return
+        val start = current.problem.left
+        val next = when {
+            !marks.start -> if (n == start) marks.copy(start = true) else return
+            n > start -> marks.copy(end = n)
+            else -> return
+        }
+        _state.update { it.copy(marks = next) }
+    }
+
     fun onAnswer(choice: Int) {
         val current = _state.value
-        if (current.feedback != MathFeedback.None) return
+        if (current.feedback != MathFeedback.None || current.answerLocked) return
         val problem = current.problem
         val lesson = _activeLesson.value
         val correct = choice == problem.answer
@@ -260,7 +303,8 @@ class MathViewModel : ViewModel(), LessonRunner {
 
         // Judged on where the lesson stood when the question was asked, so
         // the answer that tentatively completes it is still counted out.
-        val showWorking = lesson in COUNTED_OUT &&
+        // The number line is always worked through.
+        val showWorking = lesson in MARKED_LINE_LESSONS || lesson in COUNTED_OUT &&
             (!correct || !ProgressStore.of(lesson).tentativelyComplete)
         ProgressStore.record(lesson, correct)
 
@@ -288,7 +332,7 @@ class MathViewModel : ViewModel(), LessonRunner {
             it.copy(
                 feedback = MathFeedback.Revealed,
                 selected = problem.answer,
-                showWorking = lesson in COUNTED_OUT,
+                showWorking = lesson in COUNTED_OUT || lesson in MARKED_LINE_LESSONS,
                 wrongCount = it.wrongCount + 1,
             )
         }
@@ -301,6 +345,7 @@ class MathViewModel : ViewModel(), LessonRunner {
                 problem = chooseProblem(previous = it.problem, lesson = _activeLesson.value),
                 feedback = MathFeedback.None,
                 selected = null,
+                marks = if (_activeLesson.value in MARKED_LINE_LESSONS) LineMarks() else null,
                 showWorking = false,
             )
         }

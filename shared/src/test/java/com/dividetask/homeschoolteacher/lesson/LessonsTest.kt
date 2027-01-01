@@ -26,20 +26,19 @@ class LessonsTest {
     }
 
     @Test
-    fun `the number line waits for both written forms`() {
-        assertFalse(
-            LessonId.NumberLineAddition0 in unlocked(LessonId.MathPictures, LessonId.Math0),
-        )
-        assertTrue(
-            LessonId.NumberLineAddition0 in
-                unlocked(LessonId.MathPictures, LessonId.Math0, LessonId.HorizontalAddition0),
-        )
+    fun `the number line opens both ways once both written forms are done`() {
+        val lines = setOf(LessonId.NumberLineHorizontal, LessonId.NumberLineVertical)
+        val one = unlocked(LessonId.MathPictures, LessonId.Math0)
+        assertEquals(emptySet<LessonId>(), one intersect lines)
+        val both = unlocked(LessonId.MathPictures, LessonId.Math0, LessonId.HorizontalAddition0)
+        assertEquals(lines, both intersect lines)
+        assertFalse("nothing skips the number line", LessonId.Math1 in both)
     }
 
     @Test
     fun `a lesson already worked through stays open whatever its parents say`() {
         // Someone who did the number line before it moved behind the others.
-        assertTrue(LessonId.NumberLineAddition0 in unlocked(LessonId.NumberLineAddition0))
+        assertTrue(LessonId.NumberLineHorizontal in unlocked(LessonId.NumberLineHorizontal))
     }
 
     @Test
@@ -83,7 +82,7 @@ class LessonsTest {
         assertEquals(emptySet<LessonId>(), Lessons.prerequisites(LessonId.MathPictures))
         assertEquals(
             setOf(LessonId.MathPictures, LessonId.Math0, LessonId.HorizontalAddition0),
-            Lessons.prerequisites(LessonId.NumberLineAddition0),
+            Lessons.prerequisites(LessonId.NumberLineHorizontal),
         )
     }
 }

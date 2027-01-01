@@ -26,11 +26,11 @@ enum class LessonId {
     MathPictures,
     Math0,
     HorizontalAddition0,
-    NumberLineAddition0,
+    NumberLineHorizontal,
+    NumberLineVertical,
     CountingAddition1,
     Math1,
     HorizontalAddition1,
-    MathNumberLine,
     BinaryOps0,
     BinaryOps1,
     CountingSubtraction0,
@@ -77,7 +77,7 @@ data class LessonDefinition(
      * unlocks. An empty list means the lesson is at the head of its chain
      * (always unlocked). Multiple parents express the docs' "All <Subject>
      * Difficulty N" gate — e.g. Horizontal Addition Level 1 requires all
-     * four Addition Level 0 variants first.
+     * of the earlier addition lessons first.
      */
     val parents: List<LessonId> = emptyList(),
 )
@@ -88,13 +88,13 @@ object Lessons {
         LessonId.MathPictures,
         LessonId.Math0,
         LessonId.HorizontalAddition0,
-        LessonId.NumberLineAddition0,
+        LessonId.NumberLineHorizontal,
+        LessonId.NumberLineVertical,
     )
     private val ADDITION_L1 = listOf(
         LessonId.CountingAddition1,
         LessonId.Math1,
         LessonId.HorizontalAddition1,
-        LessonId.MathNumberLine,
     )
     private val SUBTRACTION_L0 = listOf(
         LessonId.CountingSubtraction0,
@@ -135,22 +135,19 @@ object Lessons {
         LessonDefinition(LessonId.Chess1, "Chess — Level 1", Category.Game, listOf(LessonId.Chess0)),
         LessonDefinition(LessonId.Chess2, "Chess — Level 2", Category.Game, listOf(LessonId.Chess1)),
         LessonDefinition(LessonId.Chess3, "Chess — Level 3", Category.Game, listOf(LessonId.Chess2)),
-        // Addition — Level 0 group: the same 0..4 problems shown four ways.
-        // Counting animals comes first and is the only lesson open on a
-        // fresh install. The two written forms open together behind it,
-        // and the number line behind both of those.
+        // Addition — Level 0 group. Counting animals comes first and is the
+        // only lesson open on a fresh install. The two written forms open
+        // together behind it, all three asking 0..4. The number line opens
+        // behind both of those, again written both ways, and asks 2..9.
         LessonDefinition(LessonId.MathPictures, "Counting Addition — Level 0", Category.Math),
         LessonDefinition(LessonId.Math0, "Vertical Addition — Level 0", Category.Math, listOf(LessonId.MathPictures)),
         LessonDefinition(LessonId.HorizontalAddition0, "Horizontal Addition — Level 0", Category.Math, listOf(LessonId.MathPictures)),
-        LessonDefinition(LessonId.NumberLineAddition0, "Number Line Addition — Level 0", Category.Math, listOf(LessonId.Math0, LessonId.HorizontalAddition0)),
-        // Addition — Level 1 group. Same four presentations at the wider
-        // range. Number Line Addition 1 is the gateway: it opens behind
-        // Number Line Addition 0, and the other three L1 variants then
-        // require all four Addition L0 variants AND Number Line Addition 1.
-        LessonDefinition(LessonId.MathNumberLine, "Number Line Addition — Level 1", Category.Math, listOf(LessonId.NumberLineAddition0)),
-        LessonDefinition(LessonId.CountingAddition1, "Counting Addition — Level 1", Category.Math, ADDITION_L0 + LessonId.MathNumberLine),
-        LessonDefinition(LessonId.Math1, "Vertical Addition — Level 1", Category.Math, ADDITION_L0 + LessonId.MathNumberLine),
-        LessonDefinition(LessonId.HorizontalAddition1, "Horizontal Addition — Level 1", Category.Math, ADDITION_L0 + LessonId.MathNumberLine),
+        LessonDefinition(LessonId.NumberLineHorizontal, "Number Line Addition — Horizontal", Category.Math, listOf(LessonId.Math0, LessonId.HorizontalAddition0)),
+        LessonDefinition(LessonId.NumberLineVertical, "Number Line Addition — Vertical", Category.Math, listOf(LessonId.Math0, LessonId.HorizontalAddition0)),
+        // Addition — Level 1 group: 0..8, behind the whole Level 0 group.
+        LessonDefinition(LessonId.CountingAddition1, "Counting Addition — Level 1", Category.Math, ADDITION_L0),
+        LessonDefinition(LessonId.Math1, "Vertical Addition — Level 1", Category.Math, ADDITION_L0),
+        LessonDefinition(LessonId.HorizontalAddition1, "Horizontal Addition — Level 1", Category.Math, ADDITION_L0),
         // Binary unlocks behind the whole Addition L0 group;
         // Level 1 additionally requires Binary 0.
         LessonDefinition(LessonId.BinaryOps0, "Binary — Level 0", Category.Math, ADDITION_L0),

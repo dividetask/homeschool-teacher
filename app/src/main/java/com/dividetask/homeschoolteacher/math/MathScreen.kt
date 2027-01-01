@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -72,8 +74,8 @@ private val HAND_LESSONS = setOf(
 private const val COUNT_STEP_MS = 500L
 
 /**
- * The hands come up as a hint after every [HINT_EVERY_MS] without an
- * answer, and stay for [HINT_FOR_MS].
+ * A hint comes up after every [HINT_EVERY_MS] without an answer, and stays
+ * for [HINT_FOR_MS]: the hands, or the first number flashing on the line.
  */
 private const val HINT_EVERY_MS = 3 * 60_000L
 private const val HINT_FOR_MS = 60_000L
@@ -97,12 +99,12 @@ fun MathScreen(
     val maxAnswer = when (active) {
         LessonId.MathPictures,
         LessonId.Math0,
-        LessonId.HorizontalAddition0,
-        LessonId.NumberLineAddition0 -> 9   // addition operands 0..4, max sum 8 (pad to 9)
+        LessonId.HorizontalAddition0 -> 9   // addition operands 0..4, max sum 8 (pad to 9)
         LessonId.CountingAddition1,
         LessonId.Math1,
-        LessonId.HorizontalAddition1,
-        LessonId.MathNumberLine -> 16       // addition operands 0..8, max sum 16
+        LessonId.HorizontalAddition1 -> 16  // addition operands 0..8, max sum 16
+        LessonId.NumberLineHorizontal,
+        LessonId.NumberLineVertical -> 18   // addition operands 2..9, max sum 18
         LessonId.CountingSubtraction0,
         LessonId.HorizontalSubtraction0,
         LessonId.VerticalSubtraction0,
@@ -154,12 +156,14 @@ fun MathScreen(
     }
 
     val hasHands = active in HAND_LESSONS
+    val marks = state.marks
+    val hasHint = hasHands || marks != null
     val waiting = state.feedback == MathFeedback.None
 
     var hinting by remember(state.problem) { mutableStateOf(false) }
-    LaunchedEffect(state.problem, hasHands, waiting) {
+    LaunchedEffect(state.problem, hasHint, waiting) {
         hinting = false
-        if (!hasHands || !waiting) return@LaunchedEffect
+        if (!hasHint || !waiting) return@LaunchedEffect
         delay(HINT_EVERY_MS)
         while (true) {
             hinting = true
@@ -170,8 +174,8 @@ fun MathScreen(
     }
 
     val view = LocalView.current
-    LaunchedEffect(state.problem, hasHands, waiting) {
-        if (!hasHands || !waiting) return@LaunchedEffect
+    LaunchedEffect(state.problem, hasHint, waiting) {
+        if (!hasHint || !waiting) return@LaunchedEffect
         view.keepScreenOn = true
         try {
             delay(STAY_AWAKE_MS)
@@ -180,7 +184,7 @@ fun MathScreen(
         }
     }
 
-    // How far the count has got through the animals or fingers.
+    // How far the count has got through the animals, fingers or hops.
     var counted by remember(state.problem) { mutableIntStateOf(0) }
     LaunchedEffect(state.feedback, state.problem) {
         val hold = when (state.feedback) {
@@ -191,7 +195,9 @@ fun MathScreen(
         }
         if (state.showWorking) {
             if (hasHands) delay(HANDS_UP_MS)
-            for (n in 1..problem.answer) {
+            // On the number line the first number is where it starts.
+            val steps = if (marks != null) problem.right else problem.answer
+            for (n in 1..steps) {
                 delay(COUNT_STEP_MS)
                 counted = n
             }
@@ -201,24 +207,40 @@ fun MathScreen(
         onCompleted()
     }
 
+    // Centred where it fits; on a small phone it scrolls rather than squashing
+    // the last of the buttons. Back to the top for each problem, and to watch
+    // it being worked through.
+    val page = rememberScrollState()
+    LaunchedEffect(state.problem, state.feedback) { page.animateScrollTo(0) }
+
     val handsUp = hasHands && (hinting || state.showWorking)
 
     Column(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(page)
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
         ScoreRow(correct = state.correctCount, wrong = state.wrongCount)
 
+        if (marks != null) {
+            MarkedNumberLine(
+                problem = problem,
+                marks = marks,
+                flashing = hinting && waiting,
+                working = state.showWorking,
+                hops = counted,
+                onMark = viewModel::onMark,
+            )
+        }
+
         when (active) {
             LessonId.MathPictures,
             LessonId.CountingAddition1,
             LessonId.CountingSubtraction0,
             LessonId.CountingSubtraction1 -> PictureProblem(problem, counted)
-            LessonId.MathNumberLine,
-            LessonId.NumberLineAddition0,
             LessonId.NumberLineSubtraction0,
             LessonId.NumberLineMultiplication0,
             LessonId.NumberLineMultiplication1,
@@ -254,6 +276,7 @@ fun MathScreen(
                     Modifier.weight(1f, fill = false).widthIn(max = 140.dp),
                 )
             }
+            LessonId.NumberLineHorizontal,
             LessonId.HorizontalAddition1,
             LessonId.HorizontalSubtraction0,
             LessonId.HorizontalMultiplication0,
@@ -264,6 +287,8 @@ fun MathScreen(
                 answerText = answerText,
                 feedback = state.feedback,
             )
+            // Smaller, to leave room for the line above it.
+            LessonId.NumberLineVertical -> StackedProblem(problem, fontSize = 36.sp)
             else -> StackedProblem(problem)
         }
 
@@ -272,7 +297,11 @@ fun MathScreen(
                 MathFeedback.Correct -> "Correct!"
                 MathFeedback.Wrong -> "Not quite — the answer was ${problem.answer}"
                 MathFeedback.Revealed -> "The answer was ${problem.answer}"
-                MathFeedback.None -> "Pick the answer"
+                MathFeedback.None -> when {
+                    marks?.start == false -> "Mark the first number on the line"
+                    state.answerLocked -> "Now mark the answer on the line"
+                    else -> "Pick the answer"
+                }
             },
             fontSize = 16.sp,
             color = when (state.feedback) {
@@ -299,6 +328,7 @@ fun MathScreen(
                 correct = problem.answer,
                 answered = state.feedback != MathFeedback.None,
                 inputEnabled = inputReady,
+                locked = state.answerLocked,
                 onChoose = viewModel::onAnswer,
             )
         }
@@ -335,27 +365,27 @@ private fun ScoreItem(label: String, value: Int, color: Color) {
 }
 
 @Composable
-private fun StackedProblem(problem: MathProblem) {
+private fun StackedProblem(problem: MathProblem, fontSize: TextUnit = 48.sp) {
     val onBg = MaterialTheme.colorScheme.onBackground
     Column(horizontalAlignment = Alignment.End) {
         Text(
             text = " ${problem.left}",
             fontFamily = FontFamily.Monospace,
-            fontSize = 48.sp,
+            fontSize = fontSize,
             fontWeight = FontWeight.Bold,
             color = onBg,
         )
         Text(
             text = "${problem.operator.symbol}${problem.right}",
             fontFamily = FontFamily.Monospace,
-            fontSize = 48.sp,
+            fontSize = fontSize,
             fontWeight = FontWeight.Bold,
             color = onBg,
         )
         Text(
             text = "──",
             fontFamily = FontFamily.Monospace,
-            fontSize = 48.sp,
+            fontSize = fontSize,
             fontWeight = FontWeight.Bold,
             color = onBg,
         )
