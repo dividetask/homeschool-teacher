@@ -50,13 +50,20 @@ What each flag does to the rotation is in § Random / Mixed mode.
 
 ## Categories
 
-- **Math** — math problem activities. **The only active category**, and of
-  it only **addition and subtraction**. Binary, multiplication and division
-  are *parked*.
-- **Game** — game-style activities. *Parked.*
-- **Reading** — reading / letter-recognition activities. *Parked.*
+- **Math** — math problem activities.
+- **Game** — game-style activities.
+- **Reading** — reading / letter-recognition activities.
 
-The app concentrates on math for now. A **parked** lesson is in neither
+The app is being rebuilt one lesson at a time, starting with math. **Only
+these five lessons run**, in this order:
+
+1. Counting Addition — Level 0
+2. Vertical Addition — Level 0
+3. Horizontal Addition — Level 0
+4. Number Line Addition — Horizontal
+5. Number Line Addition — Vertical
+
+Every other lesson in this file is **parked**. A parked lesson is in neither
 the menu nor the rotation nor the Progress screen, even for a learner who
 had already unlocked or completed it; what they had done is kept. Parked
 lessons stay written up below for when they return. The game and reading
@@ -356,8 +363,8 @@ emoji replays the audio.
 
 ### Counting Addition Intro
 
-The worked example that opens the counting addition lessons (see Rules §
-Lesson intros). Four steps, on a screen of its own:
+The worked example that opens Counting Addition — Level 1, which is parked
+(see Rules § Lesson intros). Four steps, on a screen of its own:
 
 1. The two groups of animals with the `+` and `= ?` between them —
    exactly the picture the lesson puts up. The problem is spoken: "3
@@ -656,8 +663,10 @@ for three hints — and then lets it sleep.
 
 ### Lesson intros
 
-Some lessons open with a **worked example**: a short animation that
-solves one problem end to end, narrated, before the questions start.
+Some **parked** lessons open with a **worked example**: a short animation
+that solves one problem end to end, narrated, before the questions start.
+None of the lessons that run has one. They show the working after an answer
+instead.
 
 An intro is **not a lesson**. Nothing is asked, nothing is scored, and
 nothing about it is stored — it has no entry in the catalog, no
@@ -935,8 +944,8 @@ over the next one.
 
 ## Lesson catalog
 
-Game, Reading, Binary, Multiplication and Division lessons are parked
-(see Categories).
+Every lesson there is a write-up for. Only the five marked ▶ run; the rest
+are parked (see Categories).
 
 | Game UID | Lesson                              | Category | Unlock                            |
 | -------- | ----------------------------------- | -------- | --------------------------------- |
@@ -948,11 +957,11 @@ Game, Reading, Binary, Multiplication and Division lessons are parked
 | 1        | Chess — Level 1                     | Game     | Chess 0                           |
 | 1        | Chess — Level 2                     | Game     | Chess 1                           |
 | 1        | Chess — Level 3                     | Game     | Chess 2                           |
-| 2        | Counting Addition — Level 0          | Math     | —                                 |
-| 2        | Vertical Addition — Level 0         | Math     | Counting Addition 0 passed        |
-| 2        | Horizontal Addition — Level 0       | Math     | Counting Addition 0 passed        |
-| 2        | Number Line Addition — Horizontal   | Math     | Vertical + Horizontal Addition 0 passed |
-| 2        | Number Line Addition — Vertical     | Math     | Vertical + Horizontal Addition 0 passed |
+| 2        | ▶ Counting Addition — Level 0        | Math     | —                                 |
+| 2        | ▶ Vertical Addition — Level 0       | Math     | Counting Addition 0 passed        |
+| 2        | ▶ Horizontal Addition — Level 0     | Math     | Counting Addition 0 passed        |
+| 2        | ▶ Number Line Addition — Horizontal | Math     | Vertical + Horizontal Addition 0 passed |
+| 2        | ▶ Number Line Addition — Vertical   | Math     | Vertical + Horizontal Addition 0 passed |
 | 2        | Counting Addition — Level 1          | Math     | All Addition Diff 0 passed        |
 | 2        | Horizontal Addition — Level 1       | Math     | All Addition Diff 0 passed        |
 | 2        | Vertical Addition — Level 1         | Math     | All Addition Diff 0 passed        |

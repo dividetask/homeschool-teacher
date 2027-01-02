@@ -80,7 +80,7 @@ data class MathState(
  * could take more, but a tier whose three screens ask different problems
  * is harder to reason about than one shared ceiling.
  */
-internal const val MAX_PRODUCT_L1 = 40
+private const val MAX_PRODUCT_L1 = 40
 
 private val SUPPORTED_LESSONS = setOf(
     // Addition L0

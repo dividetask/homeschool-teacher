@@ -41,14 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.dividetask.homeschoolteacher.binary.BinaryOperationsScreen
-import com.dividetask.homeschoolteacher.binary.BinaryOperationsViewModel
-import com.dividetask.homeschoolteacher.multiplication.CountingMultiplicationScreen
-import com.dividetask.homeschoolteacher.multiplication.CountingMultiplicationViewModel
-import com.dividetask.homeschoolteacher.multiplication.MultiplicationConstructionScreen
-import com.dividetask.homeschoolteacher.multiplication.MultiplicationConstructionViewModel
-import com.dividetask.homeschoolteacher.division.CountingDivisionScreen
-import com.dividetask.homeschoolteacher.division.CountingDivisionViewModel
 import com.dividetask.homeschoolteacher.lesson.LessonId
 import com.dividetask.homeschoolteacher.lesson.LessonSelector
 import com.dividetask.homeschoolteacher.lesson.LessonSelectorFactory
@@ -66,15 +58,10 @@ import kotlinx.coroutines.launch
 @Composable
 fun HomeschoolTeacherApp() {
     val math: MathViewModel = viewModel()
-    val binary: BinaryOperationsViewModel = viewModel()
-    val multiplication: CountingMultiplicationViewModel = viewModel()
-    val multiplicationConstruction: MultiplicationConstructionViewModel = viewModel()
-    val division: CountingDivisionViewModel = viewModel()
-    val selector: LessonSelector = viewModel(
-        factory = LessonSelectorFactory(
-            listOf(math, binary, multiplication, multiplicationConstruction, division),
-        ),
-    )
+    // The runners of the lessons that are taught. Those of parked lessons are
+    // not created at all.
+    val runners = listOf(math)
+    val selector: LessonSelector = viewModel(factory = LessonSelectorFactory(runners))
 
     val mode by selector.mode.collectAsStateWithLifecycle()
     val current by selector.currentLesson.collectAsStateWithLifecycle()
@@ -190,10 +177,7 @@ fun HomeschoolTeacherApp() {
                 if (mode == SelectionMode.Progress) {
                     ProgressScreen(
                         math = math,
-                        binary = binary,
-                        multiplication = multiplication,
-                        multiplicationConstruction = multiplicationConstruction,
-                        division = division,
+                        runners = runners,
                         progress = progress,
                         manualUnlockMap = manualUnlock,
                         onToggleManualUnlock = selector::setManualUnlock,
@@ -210,18 +194,7 @@ fun HomeschoolTeacherApp() {
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    val onCompleted = selector::onLessonInstanceCompleted
-                    when (current) {
-                        in math.lessons -> MathScreen(math, onCompleted)
-                        in binary.lessons -> BinaryOperationsScreen(binary, onCompleted)
-                        in multiplication.lessons ->
-                            CountingMultiplicationScreen(multiplication, onCompleted)
-                        in multiplicationConstruction.lessons ->
-                            MultiplicationConstructionScreen(multiplicationConstruction, onCompleted)
-                        in division.lessons -> CountingDivisionScreen(division, onCompleted)
-                        // No runner: a parked lesson, which the selector never picks.
-                        else -> Unit
-                    }
+                    MathScreen(math, selector::onLessonInstanceCompleted)
                 }
             }
         }

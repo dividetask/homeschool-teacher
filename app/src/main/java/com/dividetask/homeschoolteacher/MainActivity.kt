@@ -12,8 +12,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AppConfig.load(applicationContext)
         Storage.init(applicationContext)
-        Tts.init(applicationContext)
-        ClipPlayer.init(applicationContext)
         enableEdgeToEdge()
         setContent {
             HomeschoolTeacherTheme {

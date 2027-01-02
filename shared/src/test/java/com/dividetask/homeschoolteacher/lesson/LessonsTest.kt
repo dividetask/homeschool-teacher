@@ -1,7 +1,6 @@
 package com.dividetask.homeschoolteacher.lesson
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -32,7 +31,6 @@ class LessonsTest {
         assertEquals(emptySet<LessonId>(), one intersect lines)
         val both = unlocked(LessonId.MathPictures, LessonId.Math0, LessonId.HorizontalAddition0)
         assertEquals(lines, both intersect lines)
-        assertFalse("nothing skips the number line", LessonId.Math1 in both)
     }
 
     @Test
@@ -45,30 +43,31 @@ class LessonsTest {
     fun `a lesson can be unlocked by hand`() {
         assertTrue(
             Lessons.isUnlocked(
-                LessonId.CountingDivision1,
+                LessonId.NumberLineVertical,
                 progress = emptyMap(),
-                manualUnlock = mapOf(LessonId.CountingDivision1 to true),
+                manualUnlock = mapOf(LessonId.NumberLineVertical to true),
             ),
         )
     }
 
     @Test
-    fun `only active categories are taught`() {
-        assertEquals(setOf(Category.Math), Lessons.all.map { it.category }.toSet())
-    }
-
-    @Test
-    fun `only addition and subtraction are taught, however far someone had got`() {
+    fun `only the rebuilt lessons run, however far someone had got`() {
         val everything = Lessons.definitions.keys.associateWith { tentative }
         val open = Lessons.unlocked(everything, Lessons.definitions.keys.associateWith { true })
-        assertEquals(Lessons.all, open)
-        open.forEach {
-            assertTrue(it.title, "Addition" in it.title || "Subtraction" in it.title)
-        }
+        assertEquals(
+            listOf(
+                LessonId.MathPictures,
+                LessonId.Math0,
+                LessonId.HorizontalAddition0,
+                LessonId.NumberLineHorizontal,
+                LessonId.NumberLineVertical,
+            ),
+            open.map { it.id },
+        )
     }
 
     @Test
-    fun `no active lesson waits on a parked one`() {
+    fun `no taught lesson waits on a parked one`() {
         val taught = Lessons.all.map { it.id }.toSet()
         Lessons.all.forEach { def ->
             assertTrue(

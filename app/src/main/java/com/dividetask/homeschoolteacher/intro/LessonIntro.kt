@@ -21,9 +21,11 @@ import kotlin.random.Random
  */
 object LessonIntros {
 
-    /** Whether [id] opens with a worked example. */
+    /**
+     * Whether [id] opens with a worked example. Only parked lessons do: the
+     * rebuilt ones show their working after an answer instead.
+     */
     fun exists(id: LessonId): Boolean = when (id) {
-        LessonId.MathPictures,
         LessonId.CountingAddition1,
         LessonId.CountingMultiplication0,
         LessonId.MultiplicationConstruction0,
@@ -39,7 +41,6 @@ object LessonIntros {
     @Composable
     fun Play(id: LessonId, onFinished: () -> Unit, modifier: Modifier = Modifier) {
         when (id) {
-            LessonId.MathPictures,
             LessonId.CountingAddition1 -> CountingAdditionIntro(
                 range = lessonRange(id),
                 onFinished = onFinished,

@@ -28,35 +28,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.dividetask.homeschoolteacher.binary.BinaryOperationsViewModel
-import com.dividetask.homeschoolteacher.binary.BinaryOperator
-import com.dividetask.homeschoolteacher.division.CountingDivisionViewModel
-import com.dividetask.homeschoolteacher.division.MAX_DIVISOR
-import com.dividetask.homeschoolteacher.division.divisionCells
-import com.dividetask.homeschoolteacher.multiplication.CountingMultiplicationViewModel
-import com.dividetask.homeschoolteacher.multiplication.MultiplicationConstructionViewModel
 import com.dividetask.homeschoolteacher.practice.PracticeGrid
 import com.dividetask.homeschoolteacher.practice.QuestionGrids
 import com.dividetask.homeschoolteacher.lesson.LessonDefinition
 import com.dividetask.homeschoolteacher.lesson.LessonId
 import com.dividetask.homeschoolteacher.lesson.LessonProgress
+import com.dividetask.homeschoolteacher.lesson.LessonRunner
 import com.dividetask.homeschoolteacher.lesson.Lessons
 import com.dividetask.homeschoolteacher.lesson.of
-import com.dividetask.homeschoolteacher.math.MAX_PRODUCT_L1
 import com.dividetask.homeschoolteacher.math.MathViewModel
 
 /**
  * Every lesson in order: where the learner stands with it, two switches
- * for a grown-up, and each grid of questions at the first lesson that uses
- * it.
+ * for a grown-up, and the grid of questions the lessons share at the first of
+ * them.
  */
 @Composable
 fun ProgressScreen(
     math: MathViewModel,
-    binary: BinaryOperationsViewModel,
-    multiplication: CountingMultiplicationViewModel,
-    multiplicationConstruction: MultiplicationConstructionViewModel,
-    division: CountingDivisionViewModel,
+    runners: List<LessonRunner>,
     progress: Map<LessonId, LessonProgress>,
     manualUnlockMap: Map<LessonId, Boolean>,
     onToggleManualUnlock: (LessonId, Boolean) -> Unit,
@@ -65,71 +55,6 @@ fun ProgressScreen(
 ) {
     val mathState by math.state.collectAsStateWithLifecycle()
     val additionGrid by QuestionGrids.addition.runs.collectAsStateWithLifecycle()
-    val subtractionGrid by QuestionGrids.subtraction.runs.collectAsStateWithLifecycle()
-    val multiplicationGrid by QuestionGrids.multiplication.runs.collectAsStateWithLifecycle()
-    val divisionGrid by QuestionGrids.division.runs.collectAsStateWithLifecycle()
-    val operandsGrid by QuestionGrids.multiplicationOperands.runs.collectAsStateWithLifecycle()
-
-    val binaryState by binary.state.collectAsStateWithLifecycle()
-    val binaryGrid by binary.streaksSnapshot.collectAsStateWithLifecycle()
-
-    val countingState by multiplication.state.collectAsStateWithLifecycle()
-
-    val operandsState by multiplicationConstruction.state.collectAsStateWithLifecycle()
-
-    val pensState by division.state.collectAsStateWithLifecycle()
-
-    val runners = listOf(math, binary, multiplication, multiplicationConstruction, division)
-
-    /** What a lesson shows beyond its progress, if anything. */
-    @Composable
-    fun Details(id: LessonId) {
-        when (id) {
-            LessonId.MathPictures -> {
-                LifetimeCounts(mathState.correctCount, mathState.wrongCount)
-                Note(
-                    "The counts above cover every addition and subtraction " +
-                        "lesson. The grid is addition (rows = left, columns = right), shared by " +
-                        "every addition lesson." + GRID_NOTE,
-                )
-                MathStreakGrid(additionGrid, rows = 9, cols = 9)
-            }
-            LessonId.CountingSubtraction0 -> {
-                Note(
-                    "Subtraction grid (rows = first number, columns = number " +
-                        "taken away), shared by every subtraction lesson." + GRID_NOTE,
-                )
-                MathStreakGrid(subtractionGrid, rows = 16, cols = 8)
-            }
-            LessonId.BinaryOps0 -> {
-                LifetimeCounts(binaryState.correctCount, binaryState.wrongCount)
-                BinaryStreakTable(level = 0, maxOperand = 1, streaks = binaryGrid)
-            }
-            LessonId.BinaryOps1 ->
-                BinaryStreakTable(level = 1, maxOperand = 7, streaks = binaryGrid)
-            LessonId.CountingMultiplication0 -> {
-                LifetimeCounts(countingState.correctCount, countingState.wrongCount)
-                Note(
-                    "Shared by every lesson that asks for the product." + GRID_NOTE,
-                )
-                MultiplicationStreakGrid(multiplicationGrid, 0..8)
-            }
-            LessonId.MultiplicationConstruction0 -> {
-                LifetimeCounts(operandsState.correctCount, operandsState.wrongCount)
-                MultiplicationStreakGrid(operandsGrid, 1..4)
-            }
-            LessonId.CountingDivision0 -> {
-                LifetimeCounts(pensState.correctCount, pensState.wrongCount)
-                Note(
-                    "Rows = dividend, columns = divisor, shared by every " +
-                        "division lesson. Only problems that divide evenly " +
-                        "are ever asked, so the blanks are expected." + GRID_NOTE,
-                )
-                DivisionStreakGrid(divisionGrid)
-            }
-            else -> Unit
-        }
-    }
 
     Column(
         modifier = modifier
@@ -163,7 +88,19 @@ fun ProgressScreen(
                 unlocked = Lessons.isUnlocked(def.id, progress, manualUnlockMap),
                 onManualUnlockChange = { onToggleManualUnlock(def.id, it) },
                 onCompleteChange = { onSetComplete(def.id, it) },
-            ) { Details(def.id) }
+            ) {
+                if (def.id == LessonId.MathPictures) {
+                    LifetimeCounts(mathState.correctCount, mathState.wrongCount)
+                    Note(
+                        "The counts above cover every lesson. The grid is addition " +
+                            "(rows = left, columns = right), shared by every lesson. " +
+                            "Each number is how many times running that question was " +
+                            "answered right: green at two, and until then it is asked " +
+                            "before the others.",
+                    )
+                    MathStreakGrid(additionGrid, rows = 9, cols = 9)
+                }
+            }
         }
     }
 }
@@ -288,11 +225,6 @@ private fun InfoRow(label: String, value: String) {
     }
 }
 
-/** Appended to every question-grid caption. */
-private const val GRID_NOTE =
-    " Each number is how many times running that question was answered " +
-        "right: green at two, and until then it is asked before the others."
-
 /**
  * The questions of one arithmetic grid. [rows] and [cols] bound it to the
  * cells the lessons can actually reach — the stored array is wider than
@@ -379,143 +311,5 @@ private fun StreakCell(value: Int, modifier: Modifier = Modifier) {
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground,
         )
-    }
-}
-
-/**
- * Dividend ÷ divisor. Rows are the dividends that can be asked, columns are
- * divisors, and any pair that never is asked is drawn as a blank. Level 1's
- * questions include all of Level 0's.
- */
-@Composable
-private fun DivisionStreakGrid(streaks: List<List<Int>>) {
-    if (streaks.isEmpty()) return
-    val askable = divisionCells(level = 1).toSet()
-    val dividends = askable.map { it.first }.distinct().sorted()
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Box(modifier = Modifier.heightIn(min = 22.dp).padding(end = 2.dp))
-            (1..MAX_DIVISOR).forEach { c ->
-                HeaderCell(c.toString(), modifier = Modifier.weight(1f))
-            }
-        }
-        dividends.forEach { dividend ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                HeaderCell(dividend.toString())
-                (1..MAX_DIVISOR).forEach { divisor ->
-                    if (dividend to divisor in askable) {
-                        StreakCell(
-                            streaks.getOrNull(dividend)?.getOrNull(divisor) ?: 0,
-                            modifier = Modifier.weight(1f),
-                        )
-                    } else {
-                        Box(modifier = Modifier.weight(1f).heightIn(min = 22.dp))
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Products over [MAX_PRODUCT_L1] are never asked, and drawn as blanks. */
-@Composable
-private fun MultiplicationStreakGrid(streaks: List<List<Int>>, operands: IntRange) {
-    if (streaks.isEmpty()) return
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Box(modifier = Modifier.heightIn(min = 22.dp).padding(end = 2.dp))
-            operands.forEach { c ->
-                HeaderCell(c.toString(), modifier = Modifier.weight(1f))
-            }
-        }
-        operands.forEach { r ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                HeaderCell(r.toString())
-                operands.forEach { c ->
-                    if (r * c <= MAX_PRODUCT_L1) {
-                        StreakCell(
-                            streaks.getOrNull(r)?.getOrNull(c) ?: 0,
-                            modifier = Modifier.weight(1f),
-                        )
-                    } else {
-                        Box(modifier = Modifier.weight(1f).heightIn(min = 18.dp))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BinaryStreakTable(
-    level: Int,
-    maxOperand: Int,
-    streaks: List<List<List<List<Int>>>>,
-) {
-    if (streaks.size <= level) return
-    val perLevel = streaks[level]
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        BinaryOperator.entries.forEach { op ->
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "${op.verbalName} (${op.symbol})",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Box(
-                        modifier = Modifier.widthIn(min = 28.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {}
-                    (0..maxOperand).forEach { c ->
-                        HeaderCell(
-                            text = c.toString(2).padStart(if (level == 0) 1 else 3, '0'),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                (0..maxOperand).forEach { r ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        HeaderCell(
-                            text = r.toString(2).padStart(if (level == 0) 1 else 3, '0'),
-                            modifier = Modifier.widthIn(min = 28.dp),
-                        )
-                        (0..maxOperand).forEach { c ->
-                            StreakCell(
-                                perLevel[op.ordinal][r][c],
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 }

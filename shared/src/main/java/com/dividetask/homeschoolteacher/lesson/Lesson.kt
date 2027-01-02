@@ -6,14 +6,6 @@ enum class Category(val title: String) {
     Reading("Reading"),
 }
 
-/**
- * The categories the app teaches. It is math only for now: games and
- * reading keep their definitions, screens and ViewModels, but are in
- * neither the menu nor the rotation. docs/code.md § Parked lessons
- * says what bringing one back takes.
- */
-val ACTIVE_CATEGORIES: Set<Category> = setOf(Category.Math)
-
 enum class LessonId {
     TicTacToe0,
     TicTacToeWinBlock,
@@ -83,29 +75,19 @@ data class LessonDefinition(
 )
 
 /**
- * Math lessons that are parked as well. They can't be played, however far a
- * learner had got with them, but their saved progress is kept for when they
- * come back. Division is here because it builds on multiplication.
+ * The lessons that run, in menu order. The app is being rebuilt one lesson at
+ * a time, and this is how far that has got.
+ *
+ * Everything else in [Lessons.definitions] is parked: in neither the menu,
+ * the rotation nor the Progress screen, however far a learner had got with
+ * it. docs/code.md § Parked lessons says what bringing one back takes.
  */
-private val PARKED_LESSONS: Set<LessonId> = setOf(
-    LessonId.BinaryOps0,
-    LessonId.BinaryOps1,
-    LessonId.CountingMultiplication0,
-    LessonId.MultiplicationConstruction0,
-    LessonId.HorizontalMultiplication0,
-    LessonId.VerticalMultiplication0,
-    LessonId.NumberLineMultiplication0,
-    LessonId.HorizontalMultiplication1,
-    LessonId.VerticalMultiplication1,
-    LessonId.NumberLineMultiplication1,
-    LessonId.CountingDivision0,
-    LessonId.CountingDivision1,
-    LessonId.HorizontalDivision0,
-    LessonId.VerticalDivision0,
-    LessonId.NumberLineDivision0,
-    LessonId.HorizontalDivision1,
-    LessonId.VerticalDivision1,
-    LessonId.NumberLineDivision1,
+private val TAUGHT: List<LessonId> = listOf(
+    LessonId.MathPictures,
+    LessonId.Math0,
+    LessonId.HorizontalAddition0,
+    LessonId.NumberLineHorizontal,
+    LessonId.NumberLineVertical,
 )
 
 object Lessons {
@@ -149,6 +131,7 @@ object Lessons {
     /** Everything past the multiplication basics — the gate for Division. */
     private val MULTIPLICATION_L1 = MULTIPLICATION_EQ_L1 + LessonId.MultiplicationConstruction0
 
+    /** Every lesson there is code for, parked ones included. */
     val definitions: Map<LessonId, LessonDefinition> = listOf(
         LessonDefinition(LessonId.TicTacToe0, "Tic Tac Toe — Level 0", Category.Game),
         // Single-move puzzle between Level 0 and Level 1: the board is one
@@ -260,9 +243,7 @@ object Lessons {
 
     /** Every lesson the app teaches, in menu order. */
     val all: List<LessonDefinition> =
-        definitions.values.filter {
-            it.category in ACTIVE_CATEGORIES && it.id !in PARKED_LESSONS
-        }
+        TAUGHT.map { definitions.getValue(it) }
 
     fun get(id: LessonId): LessonDefinition = definitions.getValue(id)
 

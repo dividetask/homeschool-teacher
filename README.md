@@ -1,9 +1,9 @@
 # Homeschool Teacher
 
 An Android app that teaches basic math to young children through short,
-rotating lessons. It opens with adding animals together, moves on to the
-same sums written down and across, and works up through number lines,
-bigger additions and subtraction.
+rotating lessons. It is being rebuilt one lesson at a time. So far it opens
+with adding animals together, moves on to the same sums written down and
+across, and then to bigger ones on a number line.
 
 Four correct answers in a row tentatively complete a lesson, which unlocks
 the next and makes this one come up less often. It is complete once every
@@ -13,8 +13,8 @@ wrong in a row send the learner back to firm up earlier lessons. A
 "Random / Mixed" mode rotates between unlocked lessons on that basis. All
 progress persists on the device.
 
-Binary, multiplication, division, games (tic-tac-toe, chess) and reading
-lessons are in the code but parked for now; see `docs/code.md` § Parked
+The older lessons (more addition, subtraction, binary, multiplication,
+division, games and reading) are in the code but do not run; see `docs/code.md` § Parked
 lessons.
 
 ## Build

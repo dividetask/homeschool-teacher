@@ -48,7 +48,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.dividetask.homeschoolteacher.Tts
 import com.dividetask.homeschoolteacher.lesson.LessonId
 import com.dividetask.homeschoolteacher.ui.FeedbackHold
 import com.dividetask.homeschoolteacher.ui.NumericGrid
@@ -214,7 +213,6 @@ fun MathScreen(
             }
         }
         delay(hold)
-        Tts.stopAll()
         onCompleted()
     }
 

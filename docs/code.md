@@ -75,7 +75,7 @@ homeschoolteacher/
 ├── practice/QuestionGrids.kt
 │                            Runs of right answers per question, shared
 │                            by every lesson that asks it.
-├── intro/                   Worked examples played before a round.
+├── intro/                   PARKED. Worked examples played before a round.
 │   ├── LessonIntro.kt       Which lessons have one; shared operand roll.
 │   ├── IntroPieces.kt       Counted animal, group box, sizing.
 │   ├── CountingAdditionIntro.kt
@@ -85,15 +85,15 @@ homeschoolteacher/
 │                            Not lessons: no state, no scoring. The
 │                            selector shows one at the start of a round
 │                            and the lesson follows when it ends.
-├── division/                Lessons: CountingDivision0/1
+├── division/                PARKED. Lessons: CountingDivision0/1
 │   ├── CountingDivisionViewModel.kt
 │   └── CountingDivisionScreen.kt
 │                            Share X animals into pens to see what
 │                            dividing does; the sorting is an aid only.
-├── binary/                  Lessons: BinaryOps0, BinaryOps1
+├── binary/                  PARKED. Lessons: BinaryOps0, BinaryOps1
 │   ├── BinaryOperationsViewModel.kt
 │   └── BinaryOperationsScreen.kt
-├── multiplication/          Lessons: CountingMultiplication0,
+├── multiplication/          PARKED. Lessons: CountingMultiplication0,
 │   │                        MultiplicationConstruction0
 │   ├── CountingMultiplicationViewModel.kt / CountingMultiplicationScreen.kt
 │   └── MultiplicationConstructionViewModel.kt / MultiplicationConstructionScreen.kt
@@ -174,29 +174,28 @@ this file is for how the code is shaped.
 
 ## Parked lessons
 
-Two things in `Lesson.kt` decide what `Lessons.all`, and so the menu, the
-rotation and the Progress screen, leaves out: `ACTIVE_CATEGORIES` and
-`PARKED_LESSONS`.
+`TAUGHT` in `Lesson.kt` lists the lessons that run. `Lessons.all`, and so
+the menu, the rotation and the Progress screen, is exactly that list. Every
+other lesson is parked: its definition, ViewModel and screen still compile,
+but nothing creates or shows them. Saved progress is left alone.
 
-**Binary, multiplication and division** are in `PARKED_LESSONS`. They are
-otherwise up to date, runners included, and their saved progress is left
-alone, so taking their ids out of the set is all it takes to bring them
-back. Division needs multiplication: `LessonsTest` fails if a taught lesson
-waits on a parked one.
+To bring back a math lesson:
 
-**Games and reading** need more work:
+1. Add its id to `TAUGHT`, and whatever it waits on: `LessonsTest` fails if a
+   taught lesson waits on a parked one.
+2. If `MathViewModel` does not run it, add its runner to `runners` in
+   `HomeschoolTeacherApp`, and choose the screen by which runner owns
+   `currentLesson`.
+3. If it has a worked example, call `Tts.init` in `MainActivity`.
 
-`ACTIVE_CATEGORIES` in `Lesson.kt` is math only for now. The games and
-reading packages still compile, and their definitions are still in the
-registry, but `Lessons.all` leaves them out, so nothing lists, rolls or
-runs them. They still use the single `lesson.<id>.passed` flag and their own
-pass rules. To bring one back:
+Games and reading still use the single `lesson.<id>.passed` flag and their
+own pass rules, so they need more:
 
-1. Add its category to `ACTIVE_CATEGORIES`.
+1. Add its id to `TAUGHT`.
 2. Make its ViewModels implement `LessonRunner`, and replace their pass
    logic with a call to `ProgressStore.record`.
-3. Add those runners to the list in `HomeschoolTeacherApp`, and a branch
-   for each to its `when (current)`.
+3. Wire those runners up as above, and call `Tts.init` and
+   `ClipPlayer.init` in `MainActivity` for the reading lessons.
 4. Migrate `lesson.<id>.passed` in `Storage`, the way `migration.v8` did
    for math.
 
@@ -436,7 +435,8 @@ accepted for backwards compatibility.
   list is taller than most screens.
 - A `TopAppBar` whose title is the current lesson's `title` (or
   "Progress" when in Progress mode).
-- The active screen, dispatched on which runner owns `currentLesson`.
+- The active screen: always `MathScreen`, as `MathViewModel` runs every
+  lesson that is taught.
 - Opening the drawer requires holding the hamburger icon for half a
   second (a progress ring fills during the hold); drawer swipe-to-open
   is disabled so kids can't open it accidentally.
@@ -454,12 +454,13 @@ typed on a number pad for Level 1 multiplication. The Binary screen uses a
 each with two switches on the right (`LabeledSwitch`): **Unlocked**
 (drives `setManualUnlock`; disabled for lessons that are always available)
 and **Complete** (drives `ProgressStore.setComplete`). Anything beyond a
-lesson's progress — a question grid, lifetime counts — goes in its
-`Details` branch.
+lesson's progress goes in the block it is called with; the first lesson has
+the lifetime counts and the addition grid they all share.
 
 ## How to add a new lesson
 
-1. Add a new entry to `LessonId` and to the list in `Lessons`. Set
+1. Add a new entry to `LessonId`, to the list in `Lessons` and to
+   `TAUGHT`. Set
    `category` and `parents`, and place it after what it builds on.
 2. Decide which runner owns the lesson (existing VM or a new one).
    - **Existing runner**: add the id to its `lessons`, and a branch to any
@@ -467,8 +468,8 @@ lesson's progress — a question grid, lifetime counts — goes in its
    - **New runner**: create a feature package with `XViewModel` (a
      `LessonRunner` that calls `ProgressStore.record` once per finished
      problem), `XScreen`, and any pure-logic file. Add storage keys to
-     `Storage.kt`. Add it to the runner list and the `when (current)` in
-     `HomeschoolTeacherApp`.
+     `Storage.kt`. Add it to `runners` in `HomeschoolTeacherApp`, and
+     choose the screen by which runner owns `currentLesson`.
 3. If the new lesson should have its own per-round count, add a key
    to `config.yaml` and `AppConfig`.
 4. Update `docs/lessons.md` with the new spec.
