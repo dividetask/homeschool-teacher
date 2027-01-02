@@ -74,11 +74,17 @@ private val HAND_LESSONS = setOf(
 private const val COUNT_STEP_MS = 500L
 
 /**
- * A hint comes up after every [HINT_EVERY_MS] without an answer, and stays
- * for [HINT_FOR_MS]: the hands, or the first number flashing on the line.
+ * The hands come up as a hint after every [HINT_EVERY_MS] without an
+ * answer, and stay for [HINT_FOR_MS].
  */
 private const val HINT_EVERY_MS = 3 * 60_000L
 private const val HINT_FOR_MS = 60_000L
+
+/**
+ * On the number line, the first number starts to flash this long into an
+ * unanswered problem, and goes on until it is answered.
+ */
+private const val FLASH_AFTER_MS = 30_000L
 
 /**
  * How long an unanswered problem keeps the screen awake. Left to itself a
@@ -164,6 +170,11 @@ fun MathScreen(
     LaunchedEffect(state.problem, hasHint, waiting) {
         hinting = false
         if (!hasHint || !waiting) return@LaunchedEffect
+        if (marks != null) {
+            delay(FLASH_AFTER_MS)
+            hinting = true
+            return@LaunchedEffect
+        }
         delay(HINT_EVERY_MS)
         while (true) {
             hinting = true

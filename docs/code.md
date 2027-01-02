@@ -293,7 +293,7 @@ The three opening addition lessons count the problem out on screen before
 that hold starts, when `MathState.showWorking` says so. `MathViewModel`
 decides it as the answer comes in, before recording it, because it turns
 on where the lesson stood when the question was asked. `MathScreen` owns
-the timing, and the three-minute hint.
+the timing, and the hints.
 
 The corresponding screen runs a `LaunchedEffect` that, once the hold
 elapses, calls `Tts.stopAll()` and then `onCompleted()` (a callback

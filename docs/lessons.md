@@ -299,9 +299,9 @@ The buttons are faded until step 3. **Give up** works at any point.
   hops to the next number in a half circle, and on, one hop every half
   second, each with its count above it: for `4 + 3`, 4 is circled and hops
   1, 2, 3 land on 5, 6, 7.
-- **Hint.** After three minutes without an answer the first number flashes
-  on the line for one minute, and again every three minutes, on the same
-  clock as the counting hands. The screen is kept awake the same way.
+- **Hint.** After **30 seconds** without an answer the first number starts to
+  flash on the line, and goes on until the problem is answered. The screen is
+  kept awake for ten minutes, as it is for the counting hands.
 
 On a phone too small for all of it the screen scrolls, and returns to the
 top for each problem and when it is worked through.
