@@ -2,6 +2,7 @@ package com.dividetask.homeschoolteacher
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.dividetask.homeschoolteacher.lesson.Category
 import com.dividetask.homeschoolteacher.lesson.LessonId
 import com.dividetask.homeschoolteacher.lesson.LessonProgress
 import com.dividetask.homeschoolteacher.lesson.Lessons
@@ -454,6 +455,8 @@ object Storage {
         // Whether an earlier launch already ran v8, in the form that could
         // mark lessons complete by a rule v9 replaces.
         val hadV8 = p.contains("migration.v8")
+        // Parked ones too, so that they come back with their progress.
+        val mathLessons = Lessons.definitions.values.filter { it.category == Category.Math }
         if (!hadV8) {
             // One "passed" flag became two: tentatively complete and
             // complete. Anything already passed is at least tentatively
@@ -462,7 +465,7 @@ object Storage {
             // correct answers now lives at `win_streak.<LessonId>`, where
             // some kept it under `win_streak.run.<LessonId>`.
             val editor = p.edit()
-            Lessons.all.forEach { def ->
+            mathLessons.forEach { def ->
                 val id = def.id.name
                 val passed = p.getBoolean("lesson.$id.passed", false)
                 val run = maxOf(
@@ -494,7 +497,7 @@ object Storage {
             // asking the question shares, holding its best run so far.
             val editor = p.edit()
             if (hadV8) {
-                Lessons.all.forEach { editor.remove("lesson.${it.id.name}.complete") }
+                mathLessons.forEach { editor.remove("lesson.${it.id.name}.complete") }
             }
             fun merge(into: String, from: List<String>, rows: Int, cols: Int) {
                 for (a in 0 until rows) for (b in 0 until cols) {

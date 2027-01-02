@@ -88,9 +88,8 @@ fun ProgressScreen(
             LessonId.MathPictures -> {
                 LifetimeCounts(mathState.correctCount, mathState.wrongCount)
                 Note(
-                    "The counts above cover every addition, subtraction, and " +
-                        "written multiplication and division lesson. The grid " +
-                        "is addition (rows = left, columns = right), shared by " +
+                    "The counts above cover every addition and subtraction " +
+                        "lesson. The grid is addition (rows = left, columns = right), shared by " +
                         "every addition lesson." + GRID_NOTE,
                 )
                 MathStreakGrid(additionGrid, rows = 9, cols = 9)

@@ -172,13 +172,25 @@ everything a lesson builds on, all the way back.
 `docs/lessons.md` is the human-facing spec for what each lesson does;
 this file is for how the code is shaped.
 
-## Parked categories
+## Parked lessons
+
+Two things in `Lesson.kt` decide what `Lessons.all`, and so the menu, the
+rotation and the Progress screen, leaves out: `ACTIVE_CATEGORIES` and
+`PARKED_LESSONS`.
+
+**Binary, multiplication and division** are in `PARKED_LESSONS`. They are
+otherwise up to date, runners included, and their saved progress is left
+alone, so taking their ids out of the set is all it takes to bring them
+back. Division needs multiplication: `LessonsTest` fails if a taught lesson
+waits on a parked one.
+
+**Games and reading** need more work:
 
 `ACTIVE_CATEGORIES` in `Lesson.kt` is math only for now. The games and
 reading packages still compile, and their definitions are still in the
 registry, but `Lessons.all` leaves them out, so nothing lists, rolls or
-runs them. They still use the single `lesson.<id>.passed` flag and their
-own pass rules. To bring one back:
+runs them. They still use the single `lesson.<id>.passed` flag and their own
+pass rules. To bring one back:
 
 1. Add its category to `ACTIVE_CATEGORIES`.
 2. Make its ViewModels implement `LessonRunner`, and replace their pass

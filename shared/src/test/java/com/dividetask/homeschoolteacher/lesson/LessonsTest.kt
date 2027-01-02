@@ -58,6 +58,16 @@ class LessonsTest {
     }
 
     @Test
+    fun `only addition and subtraction are taught, however far someone had got`() {
+        val everything = Lessons.definitions.keys.associateWith { tentative }
+        val open = Lessons.unlocked(everything, Lessons.definitions.keys.associateWith { true })
+        assertEquals(Lessons.all, open)
+        open.forEach {
+            assertTrue(it.title, "Addition" in it.title || "Subtraction" in it.title)
+        }
+    }
+
+    @Test
     fun `no active lesson waits on a parked one`() {
         val taught = Lessons.all.map { it.id }.toSet()
         Lessons.all.forEach { def ->

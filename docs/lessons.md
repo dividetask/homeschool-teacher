@@ -50,15 +50,18 @@ What each flag does to the rotation is in § Random / Mixed mode.
 
 ## Categories
 
-- **Math** — math problem activities. **The only active category.**
+- **Math** — math problem activities. **The only active category**, and of
+  it only **addition and subtraction**. Binary, multiplication and division
+  are *parked*.
 - **Game** — game-style activities. *Parked.*
 - **Reading** — reading / letter-recognition activities. *Parked.*
 
-The app concentrates on math for now. A **parked** category is in neither
-the menu nor the rotation nor the Progress screen. Its lessons stay
-written up below for when they return. Those write-ups still describe the
-single *passed* flag and per-lesson pass criteria that Lesson progress
-has since replaced for math.
+The app concentrates on math for now. A **parked** lesson is in neither
+the menu nor the rotation nor the Progress screen, even for a learner who
+had already unlocked or completed it; what they had done is kept. Parked
+lessons stay written up below for when they return. The game and reading
+write-ups still describe the single *passed* flag and per-lesson pass
+criteria that Lesson progress has since replaced for math.
 
 ## Difficulty and Subject
 
@@ -932,7 +935,8 @@ over the next one.
 
 ## Lesson catalog
 
-Game and Reading lessons are parked (see Categories).
+Game, Reading, Binary, Multiplication and Division lessons are parked
+(see Categories).
 
 | Game UID | Lesson                              | Category | Unlock                            |
 | -------- | ----------------------------------- | -------- | --------------------------------- |
